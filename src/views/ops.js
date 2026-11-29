@@ -1,22 +1,14 @@
 // 원가 탭 → 운영비 · 투자 회수
 // 고정비·투자 항목을 넣으면 '본전 매출'(한 달·하루)을 계산: 필요한 돈 ÷ (1 − 평균 원가율)
 // 잔·접시 수가 아닌 돈으로 계산해 커피숍·바·식당 어디든 맞음
-// 월 매출(운영자만)을 넣으면 실제 남은 돈과 투자금 실제 회수율도
 import { esc, num, uid, todayStr } from '../lib/format.js';
 import { openSheet, toast } from '../ui/sheet.js';
 import { store } from '../store.js';
-import { opsSummary, investMonthly, investPlanned, actualRecovery, investCandidates, monthPurchaseCost, averageCostRate, breakEven, exemptShareFromLedger, guessVat, DEFAULT_MONTHS, sanitizeOps } from '../lib/ops.js';
+import { opsSummary, investMonthly, investPlanned, investCandidates, averageCostRate, breakEven, exemptShareFromLedger, guessVat, DEFAULT_MONTHS, sanitizeOps } from '../lib/ops.js';
 import { menuCost } from '../lib/cost.js';
-import { openSalesImport, openSalesLinks, salesAnalysisHtml } from './salesImport.js';
-import { billing } from '../billing.js';
 
 const won = (n) => `${num(n)}원`;
 const thisMonth = () => todayStr().slice(0, 7);
-const ymLabel = (ym) => `${Number(ym.slice(0, 4))}년 ${Number(ym.slice(5, 7))}월`;
-const prevMonth = (ym) => {
-  const [y, m] = ym.split('-').map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
-};
 
 /** 가게 평균 원가율 (메뉴 3개 이상이면 메뉴 평균, 아니면 목표 원가율) */
 export const shopCostRate = () => averageCostRate(store.menus.map((m) => menuCost(m, store.index).rate), store.costTarget.value);
@@ -79,16 +71,6 @@ export function openOps() {
             </div>
           </section>
 
-          <section class="ops-sales" hidden>
-            <h3 class="set-title">월 매출 <small>운영자 시험 기능 · 넣으면 실제 남은 돈·회수율</small></h3>
-            <button type="button" class="btn ghost si-open" data-import>📄 포스·네이버 파일로 불러오기</button>
-            <div class="set-card set-pad ops-goal">
-              ${[ym, prevMonth(ym)]
-                .map((m) => `<label>${ymLabel(m)} 매출 (원)<input data-sales="${m}" type="number" inputmode="numeric" value="${o.sales[m] || ''}" placeholder="포스·카드 매출 합계"></label>`)
-                .join('')}
-            </div>
-            <div class="ops-actual" aria-live="polite"></div>
-          </section>
 
           <div class="actions">
             <button type="button" class="btn ghost cancel">닫기</button>
@@ -154,39 +136,14 @@ export function openOps() {
         const ex = exemptShareFromLedger(store.purchases, ym);
         const hint = body.querySelector('.ops-exempt-hint');
         hint.innerHTML = ex != null && ex !== clean.exemptShare ? `장부 기준(최근 3달) 면세로 보이는 재료는 약 <b>${ex}%</b>예요. <button type="button" class="btn ghost small-btn" data-exempt="${ex}">${ex}%로</button>` : '';
-        // 월 매출 → 실제
-        const a = actualRecovery(clean, store.purchases);
-        body.querySelector('.ops-actual').innerHTML = salesAnalysisHtml(clean, (m) => monthPurchaseCost(store.purchases, m)) + (a.rows.length
-          ? `<div class="set-card set-pad"><ul class="ops-rows">${a.rows
-              .slice(-6)
-              .reverse()
-              .map((r) => {
-                const gap = be ? r.sales - be.month : null;
-                return `<li><span class="grow">${ymLabel(r.ym)}<small>매출 ${won(r.sales)} − 매입 ${won(r.purchase)} − 고정비 ${won(r.fixed)}${r.opex ? ` − 광고·운영비 ${won(r.opex)}` : ''}</small>${
-                  gap != null ? `<small class="${gap < 0 ? 'warn' : 'ok'}">본전 매출보다 ${won(Math.abs(gap))} ${gap < 0 ? '덜' : '더'} 팔았어요</small>` : ''
-                }</span><b class="${r.left < 0 ? 'warn' : 'ok'}">${r.left < 0 ? '−' : ''}${won(Math.abs(r.left))}</b></li>`;
-              })
-              .join('')}</ul>${
-              a.total ? `<p class="ops-prog"><span>투자 실제 회수</span><i><b style="width:${Math.round((a.ratio || 0) * 100)}%"></b></i><small>${won(a.recovered)} / ${won(a.total)} · ${Math.round((a.ratio || 0) * 100)}%</small></p>` : ''
-            }<p class="set-note">매입은 비품·시설·광고 분류를 뺀 재료 금액이에요(투자는 회수로, 광고는 운영비로 따로 셈). 남은 돈이 쌓이는 만큼 투자금이 실제로 회수돼요.</p></div>`
-          : '');
       };
 
       drawLists();
       drawSummary();
-      // 월 매출(판매 파일 불러오기)은 포스마다 형식이 달라 아직 운영자만 다듬는 중 → 운영자 계정에서만 보임
-      billing
-        .status()
-        .then((st) => {
-          if (st?.owner && body.isConnected) body.querySelector('.ops-sales').hidden = false;
-        })
-        .catch(() => {});
 
       form.addEventListener('input', (e) => {
         const t = e.target;
-        if (t.dataset.sales) {
-          o.sales[t.dataset.sales] = Number(t.value) || 0;
-        } else if (['workDays', 'feeRate', 'cardShare', 'exemptShare'].includes(t.name)) {
+        if (['workDays', 'feeRate', 'cardShare', 'exemptShare'].includes(t.name)) {
           o[t.name] = t.value === '' ? undefined : Number(t.value);
         } else if (t.dataset.f) {
           const row = t.closest('[data-k]');
@@ -209,46 +166,11 @@ export function openOps() {
         const add = e.target.closest('[data-add]');
         const del = e.target.closest('[data-del]');
         const cand = e.target.closest('[data-cand]');
-        const imp = e.target.closest('[data-import]');
-        const linksBtn = e.target.closest('[data-links]');
-        if (linksBtn) {
-          const m = linksBtn.dataset.links;
-          openSalesLinks({
-            ym: m,
-            month: sanitizeOps(o).salesMonths[m],
-            links: o.salesLinks || {},
-            onDone: (links) => {
-              o.salesLinks = links;
-              store.saveOps({ salesLinks: links });
-              drawSummary();
-            },
-          });
-          return;
-        }
         const exBtn = e.target.closest('[data-exempt]');
         if (exBtn) {
           o.exemptShare = Number(exBtn.dataset.exempt);
           form.elements.exemptShare.value = o.exemptShare;
           drawSummary();
-          return;
-        }
-        if (imp) {
-          openSalesImport({
-            links: o.salesLinks || {},
-            dayStart: o.dayStart ?? 6,
-            onDone: ({ ym: m, month, links, dayStart }) => {
-              o.sales[m] = month.sales;
-              o.salesMonths = { ...(o.salesMonths || {}), [m]: month };
-              o.salesLinks = links;
-              o.dayStart = dayStart;
-              // 불러온 판매는 바로 저장 (운영비 화면의 다른 입력은 그대로 둠)
-              const cur = store.ops;
-              store.saveOps({ sales: { ...cur.sales, [m]: month.sales }, salesMonths: o.salesMonths, salesLinks: links, dayStart });
-              const inp = body.querySelector(`[data-sales="${m}"]`);
-              if (inp) inp.value = month.sales;
-              drawSummary();
-            },
-          });
           return;
         }
         if (add) {

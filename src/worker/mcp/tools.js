@@ -5,6 +5,7 @@ import { menuCost, judgeMenu, currentMinMargin, bottleCost, judgeBottle, priceFo
 import { netUnitPrice, UNCATEGORIZED } from '../../lib/model.js';
 import { normKey } from '../../lib/format.js';
 import { LedgerError } from './ledger.js';
+import { opsSummary, investMonthly, investPlanned, averageCostRate, breakEven, INVEST_CATEGORIES, OPEX_CATEGORY } from '../../lib/ops.js';
 
 const r0 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v));
 const r1 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
@@ -259,4 +260,47 @@ export function undoChange(data, ch) {
     return { ok: true, message: `"${ch.category}" 분류를 지웠어요.` };
   }
   return { ok: false, message: '되돌릴 수 없는 기록이에요.' };
+}
+
+/**
+ * 운영비 · 투자 회수 · 본전 매출 (앱 운영비 화면과 같은 계산)
+ * @param {string} ym 'YYYY-MM' (기본: 이번 달)
+ */
+export function operatingCosts(data, { month } = {}) {
+  const ym = /^\d{4}-\d{2}$/.test(month || '') ? month : new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
+  const o = data.ops;
+  const index = buildItemIndex(data.purchases, data.itemLinks);
+  const cr = averageCostRate(data.menus.map((m) => menuCost(m, index).rate), targetOf(data));
+  const s = opsSummary(o, ym);
+  const be = breakEven(s, cr.rate, o);
+  return {
+    month: ym,
+    note: '금액은 원, 부가세 포함 기준(일반과세자). 본전 매출 = 재료비(평균 원가율) + 부가세 추정(남긴 부분 × 10/110 − 카드매출 공제 1.3%) + 결제 수수료 + 매달 고정으로 나가는 돈을 메우는 매출.',
+    fixed_monthly_total: s.need,
+    fixed_costs: o.fixed.map((f) => ({ name: f.name, monthly: f.amount, vat_deductible: f.vat !== false })),
+    investments: o.invests.map((i) => {
+      const p = investPlanned(i, ym);
+      return i.ongoing
+        ? { name: i.name, kind: '계속 나가는 비용', monthly: i.monthly }
+        : { name: i.name, kind: '투자 회수', amount: i.amount, recovery_months: i.months, start: i.start, monthly_this_month: investMonthly(i, ym), months_done: p?.done ?? null, finished: !!p?.finished };
+    }),
+    invest_monthly_this_month: s.invest,
+    basis: {
+      work_days_per_month: o.workDays,
+      payment_fee_percent: o.feeRate,
+      card_sales_share_percent: o.cardShare,
+      tax_exempt_material_share_percent: o.exemptShare,
+      average_cost_rate_percent: cr.rate,
+      average_cost_rate_from: cr.from === 'menus' ? `메뉴 ${cr.count}개 평균` : '메뉴가 적어 목표 원가율',
+    },
+    break_even: be
+      ? { monthly_sales: be.month, daily_sales: be.day, parts: { material: be.material, vat_estimate: be.vat, payment_fee: be.fee, fixed_and_invest: be.fixed } }
+      : null,
+    purchase_categories: {
+      all: data.categories,
+      investment: INVEST_CATEGORIES,
+      operating_expense: OPEX_CATEGORY,
+      note: '투자 분류(비품·집기, 시설·장비)는 회수 개월로 나눠 월 비용으로 보고, 광고·운영비는 그달 운영비로 셈. 둘 다 메뉴 재료가 아님.',
+    },
+  };
 }

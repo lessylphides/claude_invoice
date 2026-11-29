@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { makeProvider, MCP_URL } from '../../src/worker/mcp/provider.js';
 import { handleAuthorize } from '../../src/worker/mcp/authorize.js';
 import { handleAiChanges } from '../../src/worker/mcp/changes.js';
-import { overview, listMenus, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
+import { overview, listMenus, operatingCosts, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
 import { migrate } from '../../src/lib/model.js';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -241,7 +241,7 @@ describe('클로드 연결: 로그인부터 도구까지', () => {
     expect(init.body.result.instructions).toContain('코스트노트');
     const list = await rpc(tok, 'tools/list');
     const names = list.body.result.tools.map((t) => t.name);
-    expect(names).toEqual(['get_cost_overview', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category']);
+    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category']);
     expect(list.body.result.tools.find((t) => t.name === 'list_menus').annotations.readOnlyHint).toBe(true);
 
     const menus = await tool(tok, 'list_menus', { category: '위스키' });
@@ -323,5 +323,25 @@ describe('분류 이름이 constructor 같아도 원가 계산이 깨지지 않�
     const d = migrate({ menuCategories: ['constructor'], menus: [{ id: 'z', name: 'x', category: 'constructor', price: 1000 }] });
     expect(() => overview(d)).not.toThrow();
     expect(() => listMenus(d)).not.toThrow();
+  });
+});
+
+describe('get_operating_costs: 운영비·본전 매출 (앱 운영비 화면과 같은 계산)', () => {
+  it('고정비·투자·계산 기준·본전 매출 내역', () => {
+    const d = migrate({
+      version: 8,
+      menus: [],
+      purchases: [],
+      costTarget: { history: [{ value: 25, at: '2026-11-01' }] },
+      ops: { fixed: [{ name: '월세', amount: 2500000 }, { name: '인건비', amount: 6487500 }], invests: [{ name: '잔', amount: 300000, months: 24, start: '2026-11' }], workDays: 25 },
+    });
+    const r = operatingCosts(d, { month: '2026-11' });
+    expect(r.fixed_monthly_total).toBe(9000000);
+    expect(r.fixed_costs.map((f) => f.vat_deductible)).toEqual([true, false]);
+    expect(r.investments[0]).toMatchObject({ kind: '투자 회수', monthly_this_month: 12500, months_done: 1 });
+    expect(r.basis).toMatchObject({ work_days_per_month: 25, payment_fee_percent: 2, card_sales_share_percent: 90, average_cost_rate_percent: 25 });
+    expect(r.break_even).toMatchObject({ monthly_sales: 13023540, daily_sales: 520942, parts: { vat_estimate: 507184 } });
+    expect(r.purchase_categories.investment).toEqual(['비품·집기', '시설·장비']);
+    expect(operatingCosts(migrate({}), {}).break_even).toBeNull(); // 고정비가 없으면 본전 없음
   });
 });

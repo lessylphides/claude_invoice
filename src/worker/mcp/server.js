@@ -1,15 +1,15 @@
 // 클로드 연결(MCP): 클로드가 쓸 수 있는 도구 목록과 요청 처리
 // - 로그인(OAuth)은 index.js 의 OAuthProvider 가 확인하고, 여기에는 ctx.props.userId(사장님 계정)만 넘어옴
-// - 읽기 4개 + 쓰기 3개. 지우기 도구는 없음. 쓴 내용은 '클로드가 바꾼 기록'에 남고 앱에서 되돌릴 수 있음
+// - 읽기 5개 + 쓰기 4개. 지우기 도구는 없음. 쓴 내용은 '클로드가 바꾼 기록'에 남고 앱에서 되돌릴 수 있음
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import * as z from 'zod';
 import { readLedger, updateLedger, LedgerError } from './ledger.js';
-import { overview, listMenus, searchPurchases, itemHistory, setMenuPrice, setMenuPrices, createCategory, moveMenu } from './tools.js';
+import { overview, listMenus, searchPurchases, itemHistory, operatingCosts, setMenuPrice, setMenuPrices, createCategory, moveMenu } from './tools.js';
 import { logChanges } from './changes.js';
 
 const INSTRUCTIONS = `코스트노트는 한국 음식점·카페·바 사장님의 매입 장부와 메뉴 원가율 앱입니다.
-- 숫자는 장부에서 직접 읽으세요 (get_cost_overview, list_menus, search_purchases, get_item_price_history). 원가는 메뉴에 연결된 매입 품목의 가장 최근 매입 단가로 계산되며, 금액 단위는 원입니다.
+- 숫자는 장부에서 직접 읽으세요 (get_cost_overview, list_menus, search_purchases, get_item_price_history, get_operating_costs). 원가는 메뉴에 연결된 매입 품목의 가장 최근 매입 단가로 계산되며, 금액 단위는 원입니다.
 - 판매가를 제안할 때는 목표 원가율, 분류별 최소 마진(잔·보틀), 최근 단가 변화를 근거로 이유를 설명하세요.
 - 장부를 바꾸는 도구(set_menu_price, set_menu_prices, create_menu_category, move_menu_to_category)는 사장님이 그 값으로 바꾸라고 분명히 말했을 때만 쓰세요. 바꾼 내용은 앱의 '클로드가 바꾼 기록'에서 되돌릴 수 있다고 알려 주세요.
 - 바꾼 값은 사장님이 코스트노트 앱을 다시 열거나 새로고침하면 보입니다.`;
@@ -54,6 +54,17 @@ export function buildServer(env, uid, fetchImpl = fetch) {
       annotations: READ,
     },
     () => read(overview),
+  );
+
+  server.registerTool(
+    'get_operating_costs',
+    {
+      title: '운영비 · 본전 매출',
+      description: '고정비(부가세 공제 여부), 투자 항목(회수 개월·이번 달 회수액), 계산 기준(영업일·결제 수수료·카드 매출 비율·면세 재료 비율·평균 원가율), 본전 매출(한 달·하루와 재료비·부가세·수수료·고정 지출 내역), 매입 분류 규칙을 돌려줍니다. 매출·손익을 판단할 때 쓰세요.',
+      inputSchema: { month: z.string().optional().describe("기준 달 'YYYY-MM' (기본: 이번 달). 투자 회수액이 달마다 다름") },
+      annotations: READ,
+    },
+    (args) => read((d) => operatingCosts(d, args)),
   );
 
   server.registerTool(

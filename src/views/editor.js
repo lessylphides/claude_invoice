@@ -212,7 +212,7 @@ export function openEditor(draft, { imageFiles = [], note } = {}) {
         drawPay();
         paySlot.addEventListener('change', (e) => {
           const kind = e.target.dataset.pay;
-          if (kind === 'tax' || kind === 'card') {
+          if (kind === 'tax' || kind === 'card' || kind === 'receipt') {
             p.payType = e.target.checked ? kind : '';
             if (p.payType !== 'tax') p.taxIssued = false;
           } else if (kind === 'issued') p.taxIssued = e.target.checked;

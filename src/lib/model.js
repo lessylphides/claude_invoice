@@ -3,7 +3,7 @@
 //
 // purchase = {
 //   id, date: 'YYYY-MM-DD', vendor,
-//   payType: 'tax' | 'card' | '',   // 세금계산서 / 카드 / 미지정
+//   payType: 'tax' | 'card' | 'receipt' | '',   // 세금계산서 / 카드 / 지출증빙(현금영수증) / 미지정
 //   taxIssued: boolean,              // 세금계산서 발행 받았는지 (payType 이 tax 일 때만 의미)
 //   items: [{ id, name, category, qty, unit,
 //             unitPrice,             // 할인 전 정가 단가
@@ -135,7 +135,7 @@ export function sanitizeItem(raw) {
 
 export function sanitizePurchase(raw) {
   const p = obj(raw);
-  const payType = p.payType === 'tax' || p.payType === 'card' ? p.payType : '';
+  const payType = ['tax', 'card', 'receipt'].includes(p.payType) ? p.payType : '';
   return {
     id: p.id || uid(),
     date: normalizeDate(p.date),

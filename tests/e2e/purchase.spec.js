@@ -104,6 +104,12 @@ test('날짜 상세: 매입처별/항목별, 세금계산서 하위의 발행 �
   await issued.check();
   await expect(s.locator('.day-pay .pb-subs li.ok')).toContainText('236,000원');
 
+  // 지출증빙(현금영수증): 세금계산서와 배타, '발행 받음'을 챙기지 않음, 합계에 따로
+  await hanwoo.locator('[data-pay=receipt]').check();
+  await expect(hanwoo.locator('[data-pay=tax]')).not.toBeChecked();
+  await expect(hanwoo.locator('[data-pay=issued]')).toHaveCount(0);
+  await expect(s.locator('.day-pay')).toContainText('지출증빙 (현금영수증)');
+
   // 항목별 보기
   await s.locator('[data-mode=category]').click();
   await expect(s.locator('.card h3')).toHaveText(['육류', '채소·과일']);

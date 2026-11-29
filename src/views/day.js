@@ -58,7 +58,7 @@ function onPayChange(e) {
   if (!box) return;
   const ids = box.dataset.ids.split(',');
   const kind = box.dataset.pay;
-  if (kind === 'tax' || kind === 'card') store.setPayment(ids, { payType: box.checked ? kind : '' });
+  if (kind === 'tax' || kind === 'card' || kind === 'receipt') store.setPayment(ids, { payType: box.checked ? kind : '' });
   else if (kind === 'issued') store.setPayment(ids, { taxIssued: box.checked });
 }
 

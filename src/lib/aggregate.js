@@ -32,7 +32,7 @@ export function groupByCategory(purchases) {
 
 /** 결제 구분별 합계 + 세금계산서 미발행 거래처 */
 export function paySummary(purchases) {
-  const s = { tax: 0, taxIssued: 0, taxPending: 0, card: 0, none: 0, pendingVendors: new Map() };
+  const s = { tax: 0, taxIssued: 0, taxPending: 0, card: 0, receipt: 0, none: 0, pendingVendors: new Map() };
   for (const p of purchases) {
     const t = purchaseTotal(p);
     if (p.payType === 'tax') {
@@ -47,6 +47,7 @@ export function paySummary(purchases) {
         s.pendingVendors.set(k, v);
       }
     } else if (p.payType === 'card') s.card += t;
+    else if (p.payType === 'receipt') s.receipt += t;
     else s.none += t;
   }
   return s;

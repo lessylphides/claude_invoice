@@ -253,12 +253,13 @@ fieldset.pay legend { font-size: 13px; color: var(--ink-2); margin-bottom: 4px; 
 }
 
 /* 결제 구분 선택: '발행 받음'은 세금계산서 상자 안에 들여써서 종속 관계를 보여줌 */
-.pay-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+.pay-choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: start; }
+.pay-main small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
 .pay-opt { border: 1.5px solid var(--line); background: var(--surface-2); border-radius: 12px; overflow: hidden; }
 .pay-opt.on { border-color: var(--accent); background: var(--accent-soft); }
 .pay-opt input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex: none; }
-.pay-main { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 15px; font-weight: 600; color: var(--ink); user-select: none; }
-.editor .pay-main { flex-direction: row; gap: 8px; font-size: 15px; color: var(--ink); }
+.pay-main { display: flex; align-items: center; gap: 8px; padding: 10px 6px; font-size: 13.5px; letter-spacing: -0.02em; font-weight: 600; color: var(--ink); user-select: none; }
+.editor .pay-main { flex-direction: row; gap: 6px; font-size: 13.5px; color: var(--ink); }
 .editor .pay-sub { flex-direction: row; gap: 8px; font-size: 14px; }
 .pay-sub { display: flex; align-items: center; gap: 8px; margin: 0 8px 8px 22px; padding: 8px 10px; border-radius: 8px; border-left: 3px solid currentColor; background: var(--surface); font-size: 14px; user-select: none; }
 .pay-sub span { color: var(--ink); }
@@ -870,3 +871,4 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adju
 }
 /* 판매 연결 줄: '확인' 표시가 줄 전체로 늘어나지 않게 */
 .mc-noing { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; color: var(--muted); background: var(--line); vertical-align: middle; }
+.pay-main > span { white-space: nowrap; }

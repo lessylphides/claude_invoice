@@ -12,7 +12,7 @@ const r0 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v));
 const r1 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
 const targetOf = (data) => data.costTarget.history.at(-1).value;
 const STATUS = { rate: '목표 원가율 이내', margin: '원가율은 넘지만 최소 마진 충족', over: '목표 원가율·최소 마진 모두 미달', unknown: '원가 계산 불가' };
-const PAY = { tax: '세금계산서', card: '카드', '': '미지정' };
+const PAY = { tax: '세금계산서', card: '카드', receipt: '지출증빙(현금영수증)', '': '미지정' };
 
 /** 전체 요약: 목표 원가율, 분류별 최소 마진, 분류·메뉴·매입 개수 */
 export function overview(data) {

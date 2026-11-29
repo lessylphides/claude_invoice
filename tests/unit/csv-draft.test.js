@@ -95,3 +95,19 @@ describe('승인번호·결제 시각 (같은 영수증인지 가릴 때)', () =
     expect(sanitizePurchase({ date: '2026-11-28', vendor: 'x', items: [] })).toMatchObject({ docNo: '', docTime: '' }); // 예전 기록
   });
 });
+
+describe('지출증빙(현금영수증) 결제 구분', () => {
+  it('인식 결과 receipt → 지출증빙, 장부·합계·CSV 에 따로', async () => {
+    const r = { documentType: '영수증', date: '2026-11-28', vendor: '리프레셔스', paymentHint: 'receipt', docNo: '', docTime: '', items: [{ name: '브라우니 크래커', category: '기타', qty: 1, unit: 'kg', unitPrice: 30000, discount: 0, amount: 30000, packSize: 1000, packUnit: 'g' }], total: 30000 };
+    const { draft } = draftFromOcr(r, '2026-11-28');
+    expect(draft).toMatchObject({ payType: 'receipt', taxIssued: false });
+    const { sanitizePurchase } = await import('../../src/lib/model.js');
+    const p = sanitizePurchase(draft);
+    expect(p.payType).toBe('receipt');
+    const { paySummary } = await import('../../src/lib/aggregate.js');
+    const s = paySummary([p, sanitizePurchase({ date: '2026-11-28', vendor: 'x', payType: 'tax', items: [{ name: 'a', amount: 1000, qty: 1, unitPrice: 1000 }] })]);
+    expect(s).toMatchObject({ receipt: 30000, tax: 1000, taxPending: 1000, none: 0 }); // 지출증빙은 미발행 계산서에 안 섞임
+    expect(purchasesCsv([p])).toContain('지출증빙(현금영수증)');
+    expect(draftFromOcr({ ...r, paymentHint: 'cash' }, '2026-11-28').draft.payType).toBe(''); // 증빙 없는 현금은 미지정
+  });
+});

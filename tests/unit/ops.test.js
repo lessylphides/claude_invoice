@@ -1,6 +1,6 @@
 // 운영비 · 투자 회수: 월 회수액, 본전 매출, 실제 회수율, 투자 후보
 import { describe, it, expect } from 'vitest';
-import { averageCostRate, breakEven, monthCosts, exemptShareFromLedger, sanitizeOps, investMonthly, investPlanned, opsSummary, actualRecovery, investCandidates, monthPurchaseCost } from '../../src/lib/ops.js';
+import { ledgerOpex, averageCostRate, breakEven, monthCosts, exemptShareFromLedger, sanitizeOps, investMonthly, investPlanned, opsSummary, actualRecovery, investCandidates, monthPurchaseCost } from '../../src/lib/ops.js';
 import { migrate } from '../../src/lib/model.js';
 import { buildItemIndex } from '../../src/lib/itemIndex.js';
 
@@ -99,5 +99,19 @@ describe('운영비 · 투자 회수', () => {
     ];
     expect(exemptShareFromLedger(ps, '2026-11')).toBe(30);
     expect(exemptShareFromLedger([], '2026-11')).toBeNull();
+  });
+  it('매입의 광고·운영비(임대료·광고비)는 고정비에 안 넣어도 자동으로: 이름별 최근 2달 마지막 금액', () => {
+    const ps = [
+      { id: 'a', date: '2026-10-16', vendor: '양해본', items: [{ id: '1', name: '임대료', category: '광고·운영비', amount: 1357200 }] },
+      { id: 'b', date: '2026-11-16', vendor: '양해본', items: [{ id: '2', name: '임대료', category: '광고·운영비', amount: 1357200 }] },
+      { id: 'c', date: '2026-10-31', vendor: '네이버', items: [{ id: '3', name: '네이버 플레이스 광고', category: '광고·운영비', amount: 1309875 }, { id: '4', name: '레몬', category: '채소·과일', amount: 9000 }] },
+      { id: 'd', date: '2026-08-31', vendor: '네이버', items: [{ id: '5', name: '옛날 광고', category: '광고·운영비', amount: 500000 }] },
+    ];
+    const l = ledgerOpex(ps, '2026-11');
+    expect(l.total).toBe(1357200 + 1309875); // 임대료는 한 번만, 8월 광고는 빠짐
+    expect(l.items.map((x) => x.date)).toEqual(['2026-11-16', '2026-10-31']);
+    const s = opsSummary(sanitizeOps({ invests: [{ name: '잔', amount: 240000, months: 24, start: '2026-11' }] }), '2026-11', ps);
+    expect(s).toMatchObject({ fixed: 0, invest: 10000, ledgerOpex: 2667075, need: 2677075, vatBase: 2677075 });
+    expect(breakEven(s, 25, {}).ledgerOpex).toBe(2667075);
   });
 });

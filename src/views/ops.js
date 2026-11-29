@@ -16,7 +16,7 @@ export const shopCostRate = () => averageCostRate(store.menus.map((m) => menuCos
 /** 원가 탭에 보이는 한 줄 요약 */
 export function opsLine() {
   const o = store.ops;
-  const s = opsSummary(o, thisMonth());
+  const s = opsSummary(o, thisMonth(), store.purchases);
   const be = breakEven(s, shopCostRate().rate, o);
   const text = s.need
     ? `운영비: 한 달 <b>${won(s.need)}</b>${be ? ` · 본전 매출 하루 <b>${won(be.day)}</b>` : ''}`
@@ -38,6 +38,7 @@ export function openOps() {
 
           <section>
             <h3 class="set-title">고정비 <small>매출과 상관없이 매달 나가는 돈</small></h3>
+            <div class="ops-ledger" aria-live="polite"></div>
             <div class="set-card set-pad ops-list" data-list="fixed"></div>
             <button type="button" class="btn ghost small-btn" data-add="fixed">+ 고정비 추가</button>
           </section>
@@ -115,12 +116,12 @@ export function openOps() {
       // 계산 결과만 다시 그림 (입력 중 포커스 유지)
       const drawSummary = () => {
         const clean = sanitizeOps(o);
-        const s = opsSummary(clean, ym);
+        const s = opsSummary(clean, ym, store.purchases);
         const cr = shopCostRate();
         const be = breakEven(s, cr.rate, clean);
         body.querySelector('.ops-sum').innerHTML = `
           <p class="ops-need"><span>매달 고정으로 나가는 돈</span><b>${won(s.need)}</b></p>
-          <p class="ops-sub">고정비 ${won(s.fixed)} · 투자 회수 ${won(s.invest)}</p>
+          <p class="ops-sub">고정비 ${won(s.fixed)} · 투자 회수 ${won(s.invest)}${s.ledgerOpex ? ` · 매입의 광고·운영비 ${won(s.ledgerOpex)}` : ''}</p>
           ${
             be
               ? `<div class="ops-per ops-be"><p class="ops-be-h">본전 매출 <small>최소 이만큼은 팔아야 해요</small></p>
@@ -129,10 +130,18 @@ export function openOps() {
                    <li><span class="grow">재료비<small>평균 원가율 ${cr.rate}% · ${cr.from === 'menus' ? `메뉴 ${cr.count}개 평균` : '메뉴가 적어서 목표 원가율'}</small></span><b>${won(be.material)}</b></li>
                    <li><span class="grow">부가세 (낼 것 추정)<small>남긴 부분에만 붙고 카드 매출 공제 뺌</small></span><b>${won(be.vat)}</b></li>
                    <li><span class="grow">결제 수수료<small>매출의 ${clean.feeRate}%</small></span><b>${won(be.fee)}</b></li>
-                   <li><span class="grow">매달 고정으로 나가는 돈</span><b>${won(be.fixed)}</b></li>
+                   <li><span class="grow">매달 고정으로 나가는 돈<small>고정비·투자 회수${s.ledgerOpex ? '·매입의 광고·운영비' : ''}</small></span><b>${won(be.fixed)}</b></li>
                  </ul></div>`
               : '<p class="ops-per"><small>고정비나 투자 항목을 넣으면 <b>본전 매출</b>(한 달·하루)을 계산해요.</small></p>'
           }`;
+        // 매입 장부의 광고·운영비 (임대료·광고비): 자동으로 셈, 고정비 칸에 같은 게 있으면 두 번 잡힌다고 알림
+        const norm = (n) => String(n || '').replace(/\s+/g, '').toLowerCase();
+        const dup = clean.fixed.filter((f) => f.name && s.ledgerItems.some((x) => norm(x.name).includes(norm(f.name)) || norm(f.name).includes(norm(x.name))));
+        body.querySelector('.ops-ledger').innerHTML = s.ledgerItems.length
+          ? `<div class="set-card set-pad ops-ledger-card"><p class="small"><b>매입에서 자동으로 넣은 운영비</b> <small>(매입 분류 '광고·운영비', 최근 2달 항목별 마지막 금액)</small></p>
+             <ul class="ops-rows">${s.ledgerItems.map((x) => `<li><span class="grow">${esc(x.name)}<small>${x.date.slice(5).replace('-', '/')} ${esc(x.vendor)}</small></span><b>${won(x.amount)}</b></li>`).join('')}</ul>
+             ${dup.length ? `<p class="set-note warn">⚠ 아래 고정비의 <b>${dup.map((f) => esc(f.name)).join(', ')}</b>은(는) 매입에도 있어서 두 번 잡혀요. 한쪽만 두세요.</p>` : '<p class="set-note">임대료·광고비를 매입에 넣으셨으면 아래 고정비에는 넣지 마세요.</p>'}</div>`
+          : '<p class="set-note">임대료·광고비 영수증을 매입에 <b>광고·운영비</b>로 넣으면 여기에 자동으로 들어가요. 매입에 없는 것(인건비 등)만 아래 고정비에 넣으세요.</p>';
         const ex = exemptShareFromLedger(store.purchases, ym);
         const hint = body.querySelector('.ops-exempt-hint');
         hint.innerHTML = ex != null && ex !== clean.exemptShare ? `장부 기준(최근 3달) 면세로 보이는 재료는 약 <b>${ex}%</b>예요. <button type="button" class="btn ghost small-btn" data-exempt="${ex}">${ex}%로</button>` : '';

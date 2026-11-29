@@ -69,3 +69,19 @@ test('비품·시설로 분류한 매입은 메뉴 재료 목록에 나오지 �
   await expect(pick).toContainText('발베니 12년 700ML');
   await expect(pick).not.toContainText('하이볼잔');
 });
+
+test('매입의 광고·운영비(임대료)는 자동으로 들어가고, 고정비에 또 넣으면 두 번 잡힌다고 알림', async ({ page }) => {
+  await page.route('**/api/level**', (r) => r.fulfill({ contentType: 'application/json', body: '{"gifts":[]}' }));
+  const d = data();
+  d.purchases.push(purchase('r', '2026-11-03', '건물주', [item('임대료', '광고·운영비', 1357200)], { payType: 'tax', taxIssued: true }));
+  await openApp(page, { data: d, tab: 'cost' });
+  await page.locator('[data-cost=ops]').click();
+  const s = sheet(page);
+  await expect(s.locator('.ops-ledger-card')).toContainText('임대료');
+  await expect(s.locator('.ops-need')).toContainText('1,357,200원');
+  await expect(s.locator('.ops-sum')).toContainText('매입의 광고·운영비 1,357,200원');
+  await s.locator('[data-add=fixed]').click();
+  await s.locator('[data-list=fixed] .ops-fix').nth(0).locator('[data-f=name]').fill('임대료');
+  await s.locator('[data-list=fixed] .ops-fix').nth(0).locator('[data-f=amount]').fill('1357200');
+  await expect(s.locator('.ops-ledger-card')).toContainText('두 번 잡혀요');
+});

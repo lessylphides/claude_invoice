@@ -953,3 +953,7 @@ html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adju
 .si-cand .grow { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .si-cand small { color: var(--muted); font-size: 12px; }
 .si-addmenus { margin-top: 10px; }
+.ops-ledger-card { margin-bottom: 10px; }
+.ops-ledger-card p { margin: 0 0 6px; } .ops-ledger-card p small { color: var(--muted); font-weight: 400; }
+.ops-ledger-card .warn { color: var(--warn); }
+.ops-ledger > .set-note { margin: 0 0 8px; }

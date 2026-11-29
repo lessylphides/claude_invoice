@@ -116,13 +116,38 @@ export function investPlanned(inv, ym) {
  * @param {object} ops sanitizeOps 결과
  * @param {string} ym 'YYYY-MM'
  */
-export function opsSummary(ops, ym) {
+export function opsSummary(ops, ym, purchases = []) {
   const fixed = ops.fixed.reduce((s, f) => s + f.amount, 0);
   const fixedVat = ops.fixed.reduce((s, f) => s + (f.vat === false ? 0 : f.amount), 0);
   const invest = ops.invests.reduce((s, i) => s + investMonthly(i, ym), 0);
-  const need = fixed + invest;
-  // 부가세 공제되는 고정 지출: 증빙 있는 고정비 + 투자(비품·시설은 살 때 매입세액 공제)
-  return { fixed, invest, need, vatBase: fixedVat + invest };
+  // 매입 장부의 '광고·운영비'(임대료·광고비 등): 고정비 칸에 또 넣지 않아도 자동으로 셈 (두 번 잡히지 않게)
+  const ledger = ledgerOpex(purchases, ym);
+  const need = fixed + invest + ledger.total;
+  // 부가세 공제되는 고정 지출: 증빙 있는 고정비 + 투자(비품·시설은 살 때 매입세액 공제) + 매입 운영비(세금계산서·카드)
+  return { fixed, invest, ledgerOpex: ledger.total, ledgerItems: ledger.items, need, vatBase: fixedVat + invest + ledger.total };
+}
+
+/**
+ * 매달 나가는 운영비를 매입 장부에서: '광고·운영비' 분류 품목을 이름별로 최근 2달 안의 마지막 금액
+ * (임대료는 11/16, 광고비는 10/31 처럼 날짜가 달라도 한 달 치씩 잡힘)
+ */
+export function ledgerOpex(purchases, ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const from = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7); // 지난달 1일부터
+  const last = new Map();
+  for (const p of purchases || []) {
+    const pm = p.date?.slice(0, 7);
+    if (!pm || pm < from || pm > ym) continue;
+    for (const it of p.items) {
+      if (!isOpexCategory(it.category)) continue;
+      const key = String(it.name || '').replace(/\s+/g, '').toLowerCase();
+      const cur = last.get(key);
+      if (!cur || p.date > cur.date) last.set(key, { name: it.name, amount: Number(it.amount) || 0, date: p.date, vendor: p.vendor || '' });
+      else if (p.date === cur.date) cur.amount += Number(it.amount) || 0;
+    }
+  }
+  const items = [...last.values()].filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount);
+  return { items, total: items.reduce((t, x) => t + x.amount, 0) };
 }
 
 /** 카드매출 발행세액공제율·연 한도 (개인사업자, 연 매출 10억 이하) */
@@ -168,6 +193,7 @@ export function breakEven(s, costRate, ops = {}) {
   return {
     month,
     day: Math.ceil(month / Math.max(1, ops.workDays ?? 26)),
+    ledgerOpex: s.ledgerOpex || 0,
     material: Math.round(parts.material),
     vat: Math.round(parts.vat),
     fee: Math.round(parts.fee),

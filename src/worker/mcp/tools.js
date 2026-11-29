@@ -271,12 +271,14 @@ export function operatingCosts(data, { month } = {}) {
   const o = data.ops;
   const index = buildItemIndex(data.purchases, data.itemLinks);
   const cr = averageCostRate(data.menus.map((m) => menuCost(m, index).rate), targetOf(data));
-  const s = opsSummary(o, ym);
+  const s = opsSummary(o, ym, data.purchases);
   const be = breakEven(s, cr.rate, o);
   return {
     month: ym,
     note: '금액은 원, 부가세 포함 기준(일반과세자). 본전 매출 = 재료비(평균 원가율) + 부가세 추정(남긴 부분 × 10/110 − 카드매출 공제 1.3%) + 결제 수수료 + 매달 고정으로 나가는 돈을 메우는 매출.',
-    fixed_monthly_total: s.need,
+    fixed_monthly_total: s.need, // 고정비 + 투자 회수 + 매입의 광고·운영비
+    manual_fixed_total: s.fixed,
+    ledger_operating_expenses: { total: s.ledgerOpex, rule: "매입 분류 '광고·운영비' 품목을 이름별로 최근 2달(지난달 1일~기준 달) 안의 마지막 금액", items: s.ledgerItems.map((x) => ({ name: x.name, amount: x.amount, date: x.date, vendor: x.vendor })) },
     fixed_costs: o.fixed.map((f) => ({ name: f.name, monthly: f.amount, vat_deductible: f.vat !== false })),
     investments: o.invests.map((i) => {
       const p = investPlanned(i, ym);
@@ -294,7 +296,7 @@ export function operatingCosts(data, { month } = {}) {
       average_cost_rate_from: cr.from === 'menus' ? `메뉴 ${cr.count}개 평균` : '메뉴가 적어 목표 원가율',
     },
     break_even: be
-      ? { monthly_sales: be.month, daily_sales: be.day, parts: { material: be.material, vat_estimate: be.vat, payment_fee: be.fee, fixed_and_invest: be.fixed } }
+      ? { monthly_sales: be.month, daily_sales: be.day, parts: { material: be.material, vat_estimate: be.vat, payment_fee: be.fee, fixed_and_invest: be.fixed, of_which_ledger_opex: be.ledgerOpex } }
       : null,
     purchase_categories: {
       all: data.categories,

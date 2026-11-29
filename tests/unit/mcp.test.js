@@ -376,7 +376,7 @@ describe('fix_purchase_item: 매입 품목 분류·용량 고치기 + 되돌리�
       purchases: [
         { id: 'p1', date: '2026-11-04', vendor: '서광컴퍼니', items: [{ id: 'a', name: 'RF부커스버번(빔산토리)', category: '주류·음료', qty: 1, unitPrice: 161700, amount: 161700, packSize: 700, packUnit: 'ml' }] },
         { id: 'p2', date: '2026-11-11', vendor: '코스트코', items: [{ id: 'b', name: 'BOUCHARD씨솔트', category: '주류·음료', qty: 1, unitPrice: 24990, amount: 24990 }] },
-        { id: 'p3', date: '2026-11-19', vendor: '리프레셔스', items: [{ id: 'c', name: '브라우나 크래커', category: '곡물·가공식품', qty: 1, unitPrice: 30000, amount: 30000 }] },
+        { id: 'p3', date: '2026-11-19', vendor: '리프레셔스', docNo: '30012345', docTime: '14:05', items: [{ id: 'c', name: '브라우나 크래커', category: '곡물·가공식품', qty: 1, unitPrice: 30000, amount: 30000 }] },
         { id: 'p4', date: '2026-11-15', vendor: '리프레셔스', items: [{ id: 'e', name: '브라우니 크래커', category: '곡물·가공식품', qty: 1, unitPrice: 30000, amount: 30000 }] },
       ],
     });
@@ -397,5 +397,7 @@ describe('fix_purchase_item: 매입 품목 분류·용량 고치기 + 되돌리�
   it('매입 찾기 결과에 묶음 대표 이름(same_item_as)', () => {
     const r = searchPurchases(ledger(), { query: '브라우나' });
     expect(r.purchases[0].items[0]).toMatchObject({ name: '브라우나 크래커', same_item_as: '브라우니 크래커' });
+    expect(r.purchases[0]).toMatchObject({ doc_no: '30012345', doc_time: '14:05' });
+    expect(searchPurchases(ledger(), { query: '부커스' }).purchases[0]).toMatchObject({ doc_no: null, doc_time: null });
   });
 });

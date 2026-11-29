@@ -10,6 +10,7 @@
 //             discount,              // 이 품목에 붙은 쿠폰·할인 금액 (양수)
 //             amount,                // 실제 지불 금액 = qty×unitPrice - discount
 //             packSize, packUnit }], // 수량 1개의 용량, 예: 700 'ml' / 7 '개'. 원가 계산에 사용
+//   docNo, docTime,                  // 영수증 인식으로 읽은 승인번호·전표번호와 결제 시각 (같은 영수증인지 가릴 때, 없으면 '')
 //   memo, createdAt
 // }
 // menu = { id, name, price(잔 판매가), bottlePrice(보틀 판매가, 0=보틀 안 팜), category(메뉴 분류, ''=미분류), createdAt,
@@ -142,6 +143,8 @@ export function sanitizePurchase(raw) {
     payType,
     taxIssued: payType === 'tax' && !!p.taxIssued,
     items: list(p.items).map(sanitizeItem),
+    docNo: String(p.docNo ?? '').replace(/[^0-9A-Za-z\-]/g, '').slice(0, 40),
+    docTime: /^\d{1,2}:\d{2}(:\d{2})?$/.test(String(p.docTime ?? '').trim()) ? String(p.docTime).trim().slice(0, 5) : '',
     memo: String(p.memo ?? ''),
     createdAt: toNum(p.createdAt) || Date.now(),
   };

@@ -84,3 +84,14 @@ describe('인식 결과 → 입력 초안', () => {
     expect(fillSpec({ name: '우유1L' }, () => null)).toBe(true);
   });
 });
+
+describe('승인번호·결제 시각 (같은 영수증인지 가릴 때)', () => {
+  it('인식 결과의 docNo·docTime 이 초안과 장부에 남음', async () => {
+    const { draft } = draftFromOcr({ documentType: '영수증', date: '2026-11-28', vendor: '리프레셔스', paymentHint: 'card', docNo: '30012345', docTime: '14:05', items: [{ name: '브라우니 크래커', category: '기타', qty: 1, unit: 'kg', unitPrice: 30000, discount: 0, amount: 30000, packSize: 1000, packUnit: 'g' }], total: 30000 }, '2026-11-28');
+    expect(draft).toMatchObject({ docNo: '30012345', docTime: '14:05' });
+    const { sanitizePurchase } = await import('../../src/lib/model.js');
+    expect(sanitizePurchase({ ...draft, items: draft.items })).toMatchObject({ docNo: '30012345', docTime: '14:05' });
+    expect(sanitizePurchase({ date: '2026-11-28', vendor: 'x', items: [], docNo: '2026-1128 41000012<script>', docTime: '25시' })).toMatchObject({ docNo: '2026-112841000012script', docTime: '' });
+    expect(sanitizePurchase({ date: '2026-11-28', vendor: 'x', items: [] })).toMatchObject({ docNo: '', docTime: '' }); // 예전 기록
+  });
+});

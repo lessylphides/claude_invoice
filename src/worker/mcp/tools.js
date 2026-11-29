@@ -118,6 +118,9 @@ export function searchPurchases(data, { query, vendor, from, to, limit = 30 } = 
       vendor: p.vendor,
       payment: PAY[p.payType] ?? '미지정',
       tax_invoice_issued: p.payType === 'tax' ? p.taxIssued : null,
+      // 영수증 인식으로 읽은 카드 승인번호·세금계산서 승인번호·전표번호와 결제 시각 (같은 영수증인지 가릴 때. 손으로 넣었거나 예전 기록은 null)
+      doc_no: p.docNo || null,
+      doc_time: p.docTime || null,
       total: r0(totalOf(p)),
       items: items.map((i) => ({
         name: i.name,

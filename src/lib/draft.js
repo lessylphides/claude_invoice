@@ -71,6 +71,8 @@ export function draftFromOcr(r, fallbackDate, specOf = () => null) {
       vendor: r.vendor || '',
       payType: r.paymentHint === 'card' ? 'card' : r.paymentHint === 'tax' || r.documentType === '세금계산서' ? 'tax' : '',
       taxIssued: r.documentType === '세금계산서',
+      docNo: r.docNo || '',
+      docTime: r.docTime || '',
       items,
     },
     note: notes.join(' '),

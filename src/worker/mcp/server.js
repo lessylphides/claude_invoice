@@ -96,7 +96,7 @@ export function buildServer(env, uid, fetchImpl = fetch) {
     'search_purchases',
     {
       title: '매입 기록 찾기',
-      description: '영수증 매입 기록을 최근 순으로 찾습니다. 품목 이름 일부, 거래처 이름 일부, 기간(YYYY-MM-DD)으로 거를 수 있어요.',
+      description: '영수증 매입 기록을 최근 순으로 찾습니다. 품목 이름 일부, 거래처 이름 일부, 기간(YYYY-MM-DD)으로 거를 수 있어요. 결과의 same_item_as 는 같은 품목으로 묶인 대표 이름(띄어쓰기만 다른 이름은 앱에서 원래 같은 품목), doc_no·doc_time 은 영수증 인식으로 읽은 승인번호·전표번호와 결제 시각이에요(같은 번호면 같은 영수증, 손으로 넣었거나 2026-11-29 이전 기록은 null). 영수증 사진은 저장하지 않아요.',
       inputSchema: {
         query: z.string().optional().describe('품목 이름 일부 (예: 아부나흐)'),
         vendor: z.string().optional().describe('거래처 이름 일부'),

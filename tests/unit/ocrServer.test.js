@@ -55,6 +55,7 @@ describe('서버 영수증 인식', () => {
     expect(sent.model).toBe('claude-opus-5-5');
     expect(sent.messages[0].content[0]).toMatchObject({ type: 'image', source: { data: IMG } });
     expect(sent.output_config.format.schema.properties.items.items.properties.category.enum).toEqual(['채소·과일', '기타']);
+    expect(sent.output_config.format.schema.required).toEqual(expect.arrayContaining(['docNo', 'docTime'])); // 승인번호·결제 시각도 읽음
   });
 
   it('로그인 안 했거나 만료되면 401, Claude 는 부르지 않음', async () => {

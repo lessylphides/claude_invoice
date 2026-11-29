@@ -304,3 +304,40 @@ export function operatingCosts(data, { month } = {}) {
     },
   };
 }
+
+/**
+ * 판매 이름 → 코스트노트 메뉴 연결 (예전 '판매 파일 불러오기'에서 사장님이 저장한 값). 통합 에이전시가 판매 자료를 메뉴 원가와 이을 때 씀
+ * key 는 판매 이름을 정리한 값: 소문자, 앞 'dive ' 제거, (G)·(병)·(잔)·(bottle) 와 다른 괄호 내용 제거, 공백·점·쉼표·&·'·하이픈·_·/·! 제거, '12 Y/년'→'12y'. 보틀 판매는 앞에 'bottle:'
+ */
+export function salesMenuLinks(data) {
+  const o = data.ops || {};
+  const links = o.salesLinks || {};
+  const names = new Map(); // key → 판매 이름들 (불러온 달들에서)
+  const months = Object.keys(o.salesMonths || {}).sort();
+  for (const ym of months)
+    for (const it of o.salesMonths[ym].items || []) {
+      const set = names.get(it.key) || new Set();
+      set.add(it.name);
+      names.set(it.key, set);
+    }
+  const menuById = new Map(data.menus.map((m) => [m.id, m]));
+  const rows = Object.entries(links).map(([key, id]) => {
+    const m = id ? menuById.get(id) : null;
+    return {
+      key,
+      sales_names: [...(names.get(key) || [])],
+      kind: key.startsWith('bottle:') ? 'bottle' : 'glass',
+      menu_id: id || null,
+      menu_name: m ? m.name : null,
+      status: !id ? '메뉴 아님(사장님이 연결 안 함으로 고름)' : m ? '연결됨' : '연결된 메뉴가 지워짐',
+    };
+  });
+  const unlinked = [...names.entries()].filter(([k]) => !(k in links)).map(([key, set]) => ({ key, sales_names: [...set] }));
+  return {
+    months_imported: months,
+    key_rule: "판매 이름 정리: 소문자 → 앞 'dive ' 제거 → (g)/(병)/(bottle)/(잔)/(glass) 제거 → 남은 괄호 내용 제거 → 공백·.·,·&·'·’·-·_·/·! 제거 → '12 y'/'12년' → '12y'. 보틀 판매는 'bottle:' 접두어",
+    count: rows.length,
+    links: rows,
+    not_linked_yet: unlinked,
+  };
+}

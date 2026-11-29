@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { makeProvider, MCP_URL } from '../../src/worker/mcp/provider.js';
 import { handleAuthorize } from '../../src/worker/mcp/authorize.js';
 import { handleAiChanges } from '../../src/worker/mcp/changes.js';
-import { overview, listMenus, operatingCosts, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
+import { overview, listMenus, operatingCosts, salesMenuLinks, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
 import { migrate } from '../../src/lib/model.js';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -241,7 +241,7 @@ describe('클로드 연결: 로그인부터 도구까지', () => {
     expect(init.body.result.instructions).toContain('코스트노트');
     const list = await rpc(tok, 'tools/list');
     const names = list.body.result.tools.map((t) => t.name);
-    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category']);
+    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category']);
     expect(list.body.result.tools.find((t) => t.name === 'list_menus').annotations.readOnlyHint).toBe(true);
 
     const menus = await tool(tok, 'list_menus', { category: '위스키' });
@@ -343,5 +343,25 @@ describe('get_operating_costs: 운영비·본전 매출 (앱 운영비 화면과
     expect(r.break_even).toMatchObject({ monthly_sales: 13023540, daily_sales: 520942, parts: { vat_estimate: 507184 } });
     expect(r.purchase_categories.investment).toEqual(['비품·집기', '시설·장비']);
     expect(operatingCosts(migrate({}), {}).break_even).toBeNull(); // 고정비가 없으면 본전 없음
+  });
+});
+
+describe('get_sales_menu_links: 판매 이름 ↔ 메뉴 연결', () => {
+  it('저장된 연결 + 판매 이름 + 아직 안 이은 것', () => {
+    const d = migrate({
+      version: 8,
+      menus: [{ id: 'm1', name: '블랙 라떼', price: 6500, ingredients: [] }],
+      purchases: [],
+      ops: {
+        salesLinks: { 블랙라떼: 'm1', 롱블랙1잔증정: '', 없어진메뉴: 'gone' },
+        salesMonths: { '2026-10': { sales: 1, items: [{ key: '블랙라떼', name: 'DIVE 블랙 라떼', qty: 75 }, { key: '하이네켄생', name: '하이네켄 생', qty: 144 }] } },
+      },
+    });
+    const r = salesMenuLinks(d);
+    expect(r.months_imported).toEqual(['2026-10']);
+    expect(r.links.find((x) => x.key === '블랙라떼')).toMatchObject({ menu_id: 'm1', menu_name: '블랙 라떼', sales_names: ['DIVE 블랙 라떼'], status: '연결됨' });
+    expect(r.links.find((x) => x.key === '롱블랙1잔증정')).toMatchObject({ menu_id: null, status: '메뉴 아님(사장님이 연결 안 함으로 고름)' });
+    expect(r.links.find((x) => x.key === '없어진메뉴').status).toBe('연결된 메뉴가 지워짐');
+    expect(r.not_linked_yet).toEqual([{ key: '하이네켄생', sales_names: ['하이네켄 생'] }]);
   });
 });

@@ -1,17 +1,17 @@
 // 클로드 연결(MCP): 클로드가 쓸 수 있는 도구 목록과 요청 처리
 // - 로그인(OAuth)은 index.js 의 OAuthProvider 가 확인하고, 여기에는 ctx.props.userId(사장님 계정)만 넘어옴
-// - 읽기 6개 + 쓰기 4개. 지우기 도구는 없음. 쓴 내용은 '클로드가 바꾼 기록'에 남고 앱에서 되돌릴 수 있음
+// - 읽기 6개 + 쓰기 5개. 지우기 도구는 없음. 쓴 내용은 '클로드가 바꾼 기록'에 남고 앱에서 되돌릴 수 있음
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import * as z from 'zod';
 import { readLedger, updateLedger, LedgerError } from './ledger.js';
-import { overview, listMenus, searchPurchases, itemHistory, operatingCosts, salesMenuLinks, setMenuPrice, setMenuPrices, createCategory, moveMenu } from './tools.js';
+import { overview, listMenus, searchPurchases, itemHistory, operatingCosts, salesMenuLinks, fixPurchaseItem, setMenuPrice, setMenuPrices, createCategory, moveMenu } from './tools.js';
 import { logChanges } from './changes.js';
 
 const INSTRUCTIONS = `코스트노트는 한국 음식점·카페·바 사장님의 매입 장부와 메뉴 원가율 앱입니다.
 - 숫자는 장부에서 직접 읽으세요 (get_cost_overview, list_menus, search_purchases, get_item_price_history, get_operating_costs, get_sales_menu_links). 원가는 메뉴에 연결된 매입 품목의 가장 최근 매입 단가로 계산되며, 금액 단위는 원입니다.
 - 판매가를 제안할 때는 목표 원가율, 분류별 최소 마진(잔·보틀), 최근 단가 변화를 근거로 이유를 설명하세요.
-- 장부를 바꾸는 도구(set_menu_price, set_menu_prices, create_menu_category, move_menu_to_category)는 사장님이 그 값으로 바꾸라고 분명히 말했을 때만 쓰세요. 바꾼 내용은 앱의 '클로드가 바꾼 기록'에서 되돌릴 수 있다고 알려 주세요.
+- 장부를 바꾸는 도구(set_menu_price, set_menu_prices, create_menu_category, move_menu_to_category, fix_purchase_item)는 사장님이 그 값으로 바꾸라고 분명히 말했을 때만 쓰세요. 바꾼 내용은 앱의 '클로드가 바꾼 기록'에서 되돌릴 수 있다고 알려 주세요.
 - 바꾼 값은 사장님이 코스트노트 앱을 다시 열거나 새로고침하면 보입니다.`;
 
 const text = (obj) => ({ content: [{ type: 'text', text: JSON.stringify(obj, null, 1) }] });
@@ -43,7 +43,7 @@ export function buildServer(env, uid, fetchImpl = fetch) {
         (e) => (console.error('[mcp] log failed', e), false),
       );
       const { changes, ...rest } = result;
-      return text({ ...(logged ? {} : { note: '바꾼 기록을 남기지 못해 앱에서 되돌리기가 안 될 수 있어요.' }), changed: changes.map(({ label, menuName, category, before, after, kind }) => ({ kind, menu: menuName, field: label, category, before, after })), ...rest });
+      return text({ ...(logged ? {} : { note: '바꾼 기록을 남기지 못해 앱에서 되돌리기가 안 될 수 있어요.' }), changed: changes.map(({ label, menuName, itemName, date, category, before, after, kind }) => ({ kind, ...(itemName ? { purchase_item: itemName, date } : { menu: menuName }), field: label, category, before, after })), ...rest });
     });
 
   server.registerTool(
@@ -180,6 +180,24 @@ export function buildServer(env, uid, fetchImpl = fetch) {
       annotations: WRITE,
     },
     (args) => write('move_menu_to_category', (d) => moveMenu(d, args)),
+  );
+
+  server.registerTool(
+    'fix_purchase_item',
+    {
+      title: '매입 품목 분류·용량 고치기',
+      description: '매입 기록의 품목 하나에서 매입 분류나 한 개 용량(예: 700ml → 750ml)을 고칩니다. 금액·수량·이름은 바꾸지 않아요. 날짜와 품목 이름(일부)으로 찾고, 같은 날 여러 개면 거래처로 좁혀요. 사장님이 고치라고 했을 때만 쓰세요.',
+      inputSchema: {
+        date: z.string().describe('매입 날짜 YYYY-MM-DD'),
+        item: z.string().describe('품목 이름 (일부도 됨)'),
+        vendor: z.string().optional().describe('거래처 이름 일부 (같은 날 같은 이름이 여러 개일 때)'),
+        category: z.string().optional().describe('바꿀 매입 분류 (장부에 있는 분류 이름)'),
+        pack_size: z.number().optional().describe('바꿀 한 개 용량 숫자 (예: 750)'),
+        pack_unit: z.string().optional().describe('용량 단위: ml, l, g, kg, 개 … (생략하면 지금 단위)'),
+      },
+      annotations: WRITE,
+    },
+    (args) => write('fix_purchase_item', (d) => fixPurchaseItem(d, args)),
   );
 
   return server;

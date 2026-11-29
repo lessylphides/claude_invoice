@@ -3,6 +3,7 @@
 import { buildItemIndex } from '../../lib/itemIndex.js';
 import { menuCost, judgeMenu, currentMinMargin, bottleCost, judgeBottle, priceForTarget, priceForMargin, bottleRefs } from '../../lib/cost.js';
 import { netUnitPrice, UNCATEGORIZED } from '../../lib/model.js';
+import { canonicalName } from '../../lib/itemLinks.js';
 import { normKey } from '../../lib/format.js';
 import { LedgerError } from './ledger.js';
 import { opsSummary, investMonthly, investPlanned, averageCostRate, breakEven, INVEST_CATEGORIES, OPEX_CATEGORY } from '../../lib/ops.js';
@@ -120,6 +121,8 @@ export function searchPurchases(data, { query, vendor, from, to, limit = 30 } = 
       total: r0(totalOf(p)),
       items: items.map((i) => ({
         name: i.name,
+        // 같은 품목으로 묶어 둔 대표 이름 (영수증 이름이 달라도 같은 물건이면 같은 값 → 원가·가격 추이는 이 이름으로 합쳐 계산)
+        same_item_as: canonicalName(data.itemLinks || {}, i.name),
         category: i.category,
         qty: i.qty,
         unit: i.unit || null,
@@ -240,6 +243,53 @@ export function moveMenu(data, { menu, category }) {
   return { changes: [ch], menu: { id: m.id, name: m.name, category: next || UNCATEGORIZED } };
 }
 
+const packText = (size, unit) => (size ? `${size}${unit || ''}` : '');
+const PACK_UNITS = ['ml', 'l', 'g', 'kg', '개', '병', '팩', '봉', '캔', '장', '매'];
+
+/**
+ * 매입 품목의 분류·용량 고치기 (금액·수량·이름은 안 바꿈: 영수증 그대로)
+ * @param {{ date: string, item: string, vendor?: string, category?: string, pack_size?: number, pack_unit?: string }} args
+ */
+export function fixPurchaseItem(data, { date, item, vendor, category, pack_size, pack_unit }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new LedgerError('bad_input', '매입 날짜(date)를 YYYY-MM-DD 로 알려 주세요.');
+  if (!item) throw new LedgerError('bad_input', '고칠 품목 이름(item)을 알려 주세요.');
+  if (category == null && pack_size == null) throw new LedgerError('bad_input', '바꿀 분류(category)나 용량(pack_size)을 알려 주세요.');
+  const q = normKey(item);
+  const v = vendor ? normKey(vendor) : '';
+  const hits = [];
+  for (const p of data.purchases) {
+    if (p.date !== date || (v && !normKey(p.vendor).includes(v))) continue;
+    for (const it of p.items) if (normKey(it.name).includes(q)) hits.push({ p, it });
+  }
+  if (!hits.length) throw new LedgerError('not_found', `${date}에 "${item}" 매입 품목을 못 찾았어요. search_purchases 로 날짜·이름을 확인해 주세요.`);
+  if (hits.length > 1) throw new LedgerError('ambiguous', `${date}에 "${item}"이(가) ${hits.length}개 있어요: ${hits.map((h) => `${h.it.name}(${h.p.vendor})`).join(', ')}. 품목 이름이나 거래처(vendor)를 더 정확히 알려 주세요.`);
+  const { p, it } = hits[0];
+  const changes = [];
+  const base = { kind: 'purchase_item', purchaseId: p.id, itemId: it.id, itemName: it.name, date: p.date, vendor: p.vendor };
+  if (category != null) {
+    const c = String(category).trim();
+    if (!data.categories.includes(c)) throw new LedgerError('not_found', `"${c}" 매입 분류가 없어요. 있는 분류: ${data.categories.join(', ')}`);
+    if (it.category !== c) {
+      changes.push(change({ ...base, field: 'category', label: '분류', before: it.category, after: c }));
+      it.category = c;
+    }
+  }
+  if (pack_size != null) {
+    const size = Number(pack_size);
+    if (!Number.isFinite(size) || size <= 0 || size > 1000000) throw new LedgerError('bad_input', '용량(pack_size)은 0보다 큰 숫자로 알려 주세요.');
+    const unit = String(pack_unit ?? it.packUnit ?? '').trim().toLowerCase();
+    if (!PACK_UNITS.includes(unit)) throw new LedgerError('bad_input', `용량 단위(pack_unit)는 ${PACK_UNITS.join(', ')} 중 하나로 알려 주세요.`);
+    const before = packText(it.packSize, it.packUnit);
+    const after = packText(size, unit);
+    if (before !== after) {
+      changes.push(change({ ...base, field: 'pack', label: '용량', before, after }));
+      it.packSize = size;
+      it.packUnit = unit;
+    }
+  }
+  return { changes, item: { date: p.date, vendor: p.vendor, name: it.name, category: it.category, pack: packText(it.packSize, it.packUnit) || null } };
+}
+
 /**
  * 되돌리기: 바꾼 뒤 그대로일 때만 (그 사이 사장님이 앱에서 또 바꿨으면 건드리지 않음)
  * @returns {{ok: boolean, message: string}}
@@ -258,6 +308,22 @@ export function undoChange(data, ch) {
     if (data.menus.some((m) => m.category === ch.category)) return { ok: false, message: `"${ch.category}" 분류에 메뉴가 있어서 지우지 않았어요.` };
     data.menuCategories = data.menuCategories.filter((c) => c !== ch.category); // 그 사이 정한 최소 마진 기록은 남겨 둠
     return { ok: true, message: `"${ch.category}" 분류를 지웠어요.` };
+  }
+  if (ch.kind === 'purchase_item') {
+    const p = data.purchases.find((x) => x.id === ch.purchaseId);
+    const it = p?.items.find((x) => x.id === ch.itemId);
+    if (!it) return { ok: false, message: `${ch.date} "${ch.itemName}" 매입이 지워져서 되돌릴 수 없어요.` };
+    const now = ch.field === 'pack' ? packText(it.packSize, it.packUnit) : it.category;
+    if (now !== ch.after) return { ok: false, message: `${ch.date} "${ch.itemName}" ${ch.label}이(가) 그 뒤에 다시 바뀌어서 되돌리지 않았어요.` };
+    if (ch.field === 'category') {
+      if (!data.categories.includes(ch.before)) data.categories.splice(Math.max(0, data.categories.indexOf('기타')), 0, ch.before);
+      it.category = ch.before;
+    } else {
+      const m = /^([\d.]+)(.*)$/.exec(ch.before || '');
+      it.packSize = m ? Number(m[1]) : 0;
+      it.packUnit = m ? m[2] : '';
+    }
+    return { ok: true, message: `${ch.date} "${ch.itemName}" ${ch.label}을(를) 되돌렸어요.` };
   }
   return { ok: false, message: '되돌릴 수 없는 기록이에요.' };
 }

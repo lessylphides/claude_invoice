@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { makeProvider, MCP_URL } from '../../src/worker/mcp/provider.js';
 import { handleAuthorize } from '../../src/worker/mcp/authorize.js';
 import { handleAiChanges } from '../../src/worker/mcp/changes.js';
-import { overview, listMenus, operatingCosts, salesMenuLinks, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
+import { overview, listMenus, operatingCosts, salesMenuLinks, fixPurchaseItem, searchPurchases, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
 import { migrate } from '../../src/lib/model.js';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -241,7 +241,7 @@ describe('클로드 연결: 로그인부터 도구까지', () => {
     expect(init.body.result.instructions).toContain('코스트노트');
     const list = await rpc(tok, 'tools/list');
     const names = list.body.result.tools.map((t) => t.name);
-    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category']);
+    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category', 'fix_purchase_item']);
     expect(list.body.result.tools.find((t) => t.name === 'list_menus').annotations.readOnlyHint).toBe(true);
 
     const menus = await tool(tok, 'list_menus', { category: '위스키' });
@@ -363,5 +363,39 @@ describe('get_sales_menu_links: 판매 이름 ↔ 메뉴 연결', () => {
     expect(r.links.find((x) => x.key === '롱블랙1잔증정')).toMatchObject({ menu_id: null, status: '메뉴 아님(사장님이 연결 안 함으로 고름)' });
     expect(r.links.find((x) => x.key === '없어진메뉴').status).toBe('연결된 메뉴가 지워짐');
     expect(r.not_linked_yet).toEqual([{ key: '하이네켄생', sales_names: ['하이네켄 생'] }]);
+  });
+});
+
+describe('fix_purchase_item: 매입 품목 분류·용량 고치기 + 되돌리기, 매입 찾기에 묶음 이름', () => {
+  const ledger = () =>
+    migrate({
+      version: 8,
+      categories: ['주류·음료', '곡물·가공식품', '기타'],
+      menus: [],
+      itemLinks: { 브라우나크래커: '브라우니 크래커' },
+      purchases: [
+        { id: 'p1', date: '2026-11-04', vendor: '서광컴퍼니', items: [{ id: 'a', name: 'RF부커스버번(빔산토리)', category: '주류·음료', qty: 1, unitPrice: 161700, amount: 161700, packSize: 700, packUnit: 'ml' }] },
+        { id: 'p2', date: '2026-11-11', vendor: '코스트코', items: [{ id: 'b', name: 'BOUCHARD씨솔트', category: '주류·음료', qty: 1, unitPrice: 24990, amount: 24990 }] },
+        { id: 'p3', date: '2026-11-19', vendor: '리프레셔스', items: [{ id: 'c', name: '브라우나 크래커', category: '곡물·가공식품', qty: 1, unitPrice: 30000, amount: 30000 }] },
+        { id: 'p4', date: '2026-11-15', vendor: '리프레셔스', items: [{ id: 'e', name: '브라우니 크래커', category: '곡물·가공식품', qty: 1, unitPrice: 30000, amount: 30000 }] },
+      ],
+    });
+  it('용량·분류를 고치고 기록을 남기며, 되돌릴 수 있음', () => {
+    const d = ledger();
+    const r1 = fixPurchaseItem(d, { date: '2026-11-04', item: '부커스', pack_size: 750 });
+    expect(r1.changes[0]).toMatchObject({ kind: 'purchase_item', field: 'pack', before: '700ml', after: '750ml' });
+    expect(d.purchases[0].items[0]).toMatchObject({ packSize: 750, packUnit: 'ml', amount: 161700 }); // 금액은 그대로
+    const r2 = fixPurchaseItem(d, { date: '2026-11-11', item: 'BOUCHARD', category: '곡물·가공식품' });
+    expect(r2.item.category).toBe('곡물·가공식품');
+    expect(() => fixPurchaseItem(d, { date: '2026-11-11', item: 'BOUCHARD', category: '없는분류' })).toThrow(/분류가 없어요/);
+    expect(() => fixPurchaseItem(d, { date: '2026-11-12', item: 'BOUCHARD', category: '기타' })).toThrow(/못 찾았어요/);
+    expect(undoChange(d, r1.changes[0]).ok).toBe(true);
+    expect(d.purchases[0].items[0]).toMatchObject({ packSize: 700, packUnit: 'ml' });
+    expect(undoChange(d, r2.changes[0]).ok).toBe(true);
+    expect(d.purchases[1].items[0].category).toBe('주류·음료');
+  });
+  it('매입 찾기 결과에 묶음 대표 이름(same_item_as)', () => {
+    const r = searchPurchases(ledger(), { query: '브라우나' });
+    expect(r.purchases[0].items[0]).toMatchObject({ name: '브라우나 크래커', same_item_as: '브라우니 크래커' });
   });
 });

@@ -22,7 +22,9 @@ function changeLi(c) {
   const what =
     c.kind === 'category_create'
       ? `메뉴 분류 <b>${esc(c.category)}</b> 만들기`
-      : c.kind === 'purchase_item'
+      : c.kind === 'purchase_add'
+        ? `매입 추가 <b>${esc(c.vendor)}</b> <small>(${esc(c.date)} · ${num(c.count)}줄)</small> <b>${num(c.total)}원</b>`
+        : c.kind === 'purchase_item'
         ? `매입 <b>${esc(c.itemName)}</b> <small>(${esc(c.date)} ${esc(c.vendor || '')})</small> ${esc(c.label)} ${esc(c.before || '없음')} → <b>${esc(c.after || '없음')}</b>`
         : `<b>${esc(c.menuName)}</b> ${esc(c.label)} ${esc(val(c, c.before))} → <b>${esc(val(c, c.after))}</b>`;
   return `<li class="ai-ch${c.undoneAt ? ' undone' : ''}">

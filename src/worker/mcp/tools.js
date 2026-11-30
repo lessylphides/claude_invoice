@@ -2,7 +2,8 @@
 // 숫자는 앱 원가 탭과 같은 계산(lib/cost.js)을 씀
 import { buildItemIndex } from '../../lib/itemIndex.js';
 import { menuCost, judgeMenu, currentMinMargin, bottleCost, judgeBottle, priceForTarget, priceForMargin, bottleRefs } from '../../lib/cost.js';
-import { netUnitPrice, UNCATEGORIZED } from '../../lib/model.js';
+import { netUnitPrice, UNCATEGORIZED, sanitizePurchase, purchaseTotal } from '../../lib/model.js';
+import { findDuplicate } from '../../lib/duplicate.js';
 import { canonicalName } from '../../lib/itemLinks.js';
 import { normKey } from '../../lib/format.js';
 import { LedgerError } from './ledger.js';
@@ -294,6 +295,42 @@ export function fixPurchaseItem(data, { date, item, vendor, category, pack_size,
 }
 
 /**
+ * 매입 한 건 추가 (거래처의 한 날짜 영수증·명세서 하나). 사장님이 준 자료(매출처원장 등)를 옮길 때
+ * 같은 날짜·거래처·합계가 이미 있으면 막음 (allow_duplicate 로 넘길 수 있음). 되돌리면 이 매입을 지움
+ */
+export function addPurchase(data, { date, vendor, pay_type = '', tax_invoice_issued = false, items, memo = '', allow_duplicate = false }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new LedgerError('bad_input', '매입 날짜(date)를 YYYY-MM-DD 로 알려 주세요.');
+  if (!String(vendor || '').trim()) throw new LedgerError('bad_input', '거래처(vendor)를 알려 주세요.');
+  if (!Array.isArray(items) || !items.length) throw new LedgerError('bad_input', '품목(items)을 하나 이상 알려 주세요.');
+  if (items.length > 60) throw new LedgerError('bad_input', '한 번에 60줄까지 넣을 수 있어요. 날짜별로 나눠 주세요.');
+  const PT = { 세금계산서: 'tax', tax: 'tax', 카드: 'card', card: 'card', 지출증빙: 'receipt', 현금영수증: 'receipt', receipt: 'receipt', '': '' };
+  const payType = PT[String(pay_type).trim()];
+  if (payType == null) throw new LedgerError('bad_input', '결제 구분(pay_type)은 세금계산서·카드·지출증빙 중 하나(또는 빈 값)로 알려 주세요.');
+  const rows = items.map((it, i) => {
+    const name = String(it.name || '').trim();
+    if (!name) throw new LedgerError('bad_input', `${i + 1}번째 품목 이름(name)이 없어요.`);
+    const category = String(it.category || '').trim();
+    if (!data.categories.includes(category)) throw new LedgerError('not_found', `"${name}"의 매입 분류 "${category}"가 없어요. 있는 분류: ${data.categories.join(', ')}`);
+    const qty = Number(it.qty ?? 1);
+    const amount = Math.round(Number(it.amount));
+    if (!(qty > 0) || !Number.isFinite(amount) || Math.abs(amount) > 100000000) throw new LedgerError('bad_input', `"${name}"의 수량(qty)·금액(amount)을 확인해 주세요.`);
+    const unitPrice = it.unit_price != null ? Math.round(Number(it.unit_price)) : Math.round(amount / qty);
+    const unit = String(it.pack_unit || '').trim().toLowerCase();
+    if (it.pack_size && !PACK_UNITS.includes(unit)) throw new LedgerError('bad_input', `"${name}"의 용량 단위(pack_unit)는 ${PACK_UNITS.join(', ')} 중 하나로 알려 주세요.`);
+    return { name, category, qty, unit: String(it.unit || '').trim(), unitPrice, discount: Math.max(0, Math.round(unitPrice * qty - amount)), amount, packSize: Number(it.pack_size) || 0, packUnit: it.pack_size ? unit : '' };
+  });
+  const p = sanitizePurchase({ date, vendor: String(vendor).trim(), payType, taxIssued: payType === 'tax' && !!tax_invoice_issued, items: rows, memo: String(memo || '').slice(0, 200) });
+  const twin = findDuplicate(data.purchases, p);
+  if (twin && !allow_duplicate) throw new LedgerError('duplicate', `${twin.date} ${twin.vendor} 합계 ${purchaseTotal(twin)}원 매입이 이미 있어요. 같은 영수증이면 넣지 마세요. 정말 따로 산 거면 allow_duplicate: true 로 다시 보내 주세요.`);
+  data.purchases.push(p);
+  const total = purchaseTotal(p);
+  return {
+    changes: [change({ kind: 'purchase_add', purchaseId: p.id, date: p.date, vendor: p.vendor, total, count: p.items.length, label: '매입 추가' })],
+    purchase: { date: p.date, vendor: p.vendor, payment: PAY[p.payType] ?? '미지정', total, items: p.items.map((i) => ({ name: i.name, category: i.category, qty: i.qty, amount: i.amount, pack: packText(i.packSize, i.packUnit) || null })) },
+  };
+}
+
+/**
  * 되돌리기: 바꾼 뒤 그대로일 때만 (그 사이 사장님이 앱에서 또 바꿨으면 건드리지 않음)
  * @returns {{ok: boolean, message: string}}
  */
@@ -311,6 +348,13 @@ export function undoChange(data, ch) {
     if (data.menus.some((m) => m.category === ch.category)) return { ok: false, message: `"${ch.category}" 분류에 메뉴가 있어서 지우지 않았어요.` };
     data.menuCategories = data.menuCategories.filter((c) => c !== ch.category); // 그 사이 정한 최소 마진 기록은 남겨 둠
     return { ok: true, message: `"${ch.category}" 분류를 지웠어요.` };
+  }
+  if (ch.kind === 'purchase_add') {
+    const p = data.purchases.find((x) => x.id === ch.purchaseId);
+    if (!p) return { ok: true, message: `${ch.date} ${ch.vendor} 매입은 이미 없어요.` };
+    if (purchaseTotal(p) !== ch.total || p.items.length !== ch.count) return { ok: false, message: `${ch.date} ${ch.vendor} 매입이 그 뒤에 고쳐져서 지우지 않았어요. 앱에서 확인해 주세요.` };
+    data.purchases = data.purchases.filter((x) => x.id !== ch.purchaseId);
+    return { ok: true, message: `${ch.date} ${ch.vendor} 매입(${ch.count}줄)을 지웠어요.` };
   }
   if (ch.kind === 'purchase_item') {
     const p = data.purchases.find((x) => x.id === ch.purchaseId);

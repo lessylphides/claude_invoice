@@ -1,17 +1,17 @@
 // 클로드 연결(MCP): 클로드가 쓸 수 있는 도구 목록과 요청 처리
 // - 로그인(OAuth)은 index.js 의 OAuthProvider 가 확인하고, 여기에는 ctx.props.userId(사장님 계정)만 넘어옴
-// - 읽기 6개 + 쓰기 5개. 지우기 도구는 없음. 쓴 내용은 '클로드가 바꾼 기록'에 남고 앱에서 되돌릴 수 있음
+// - 읽기 6개 + 쓰기 6개. 지우기 도구는 없음. 쓴 내용은 '클로드가 바꾼 기록'에 남고 앱에서 되돌릴 수 있음
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import * as z from 'zod';
 import { readLedger, updateLedger, LedgerError } from './ledger.js';
-import { overview, listMenus, searchPurchases, itemHistory, operatingCosts, salesMenuLinks, fixPurchaseItem, setMenuPrice, setMenuPrices, createCategory, moveMenu } from './tools.js';
+import { overview, listMenus, searchPurchases, itemHistory, operatingCosts, salesMenuLinks, fixPurchaseItem, addPurchase, setMenuPrice, setMenuPrices, createCategory, moveMenu } from './tools.js';
 import { logChanges } from './changes.js';
 
 const INSTRUCTIONS = `코스트노트는 한국 음식점·카페·바 사장님의 매입 장부와 메뉴 원가율 앱입니다.
 - 숫자는 장부에서 직접 읽으세요 (get_cost_overview, list_menus, search_purchases, get_item_price_history, get_operating_costs, get_sales_menu_links). 원가는 메뉴에 연결된 매입 품목의 가장 최근 매입 단가로 계산되며, 금액 단위는 원입니다.
 - 판매가를 제안할 때는 목표 원가율, 분류별 최소 마진(잔·보틀), 최근 단가 변화를 근거로 이유를 설명하세요.
-- 장부를 바꾸는 도구(set_menu_price, set_menu_prices, create_menu_category, move_menu_to_category, fix_purchase_item)는 사장님이 그 값으로 바꾸라고 분명히 말했을 때만 쓰세요. 바꾼 내용은 앱의 '클로드가 바꾼 기록'에서 되돌릴 수 있다고 알려 주세요.
+- 장부를 바꾸는 도구(set_menu_price, set_menu_prices, create_menu_category, move_menu_to_category, fix_purchase_item, add_purchase)는 사장님이 그 값으로 바꾸라고 분명히 말했을 때만 쓰세요. 바꾼 내용은 앱의 '클로드가 바꾼 기록'에서 되돌릴 수 있다고 알려 주세요.
 - 바꾼 값은 사장님이 코스트노트 앱을 다시 열거나 새로고침하면 보입니다.`;
 
 const text = (obj) => ({ content: [{ type: 'text', text: JSON.stringify(obj, null, 1) }] });
@@ -43,7 +43,7 @@ export function buildServer(env, uid, fetchImpl = fetch) {
         (e) => (console.error('[mcp] log failed', e), false),
       );
       const { changes, ...rest } = result;
-      return text({ ...(logged ? {} : { note: '바꾼 기록을 남기지 못해 앱에서 되돌리기가 안 될 수 있어요.' }), changed: changes.map(({ label, menuName, itemName, date, category, before, after, kind }) => ({ kind, ...(itemName ? { purchase_item: itemName, date } : { menu: menuName }), field: label, category, before, after })), ...rest });
+      return text({ ...(logged ? {} : { note: '바꾼 기록을 남기지 못해 앱에서 되돌리기가 안 될 수 있어요.' }), changed: changes.map(({ label, menuName, itemName, date, vendor, total, count, category, before, after, kind }) => (kind === 'purchase_add' ? { kind, date, vendor, total, lines: count } : { kind, ...(itemName ? { purchase_item: itemName, date } : { menu: menuName }), field: label, category, before, after })), ...rest });
     });
 
   server.registerTool(
@@ -198,6 +198,38 @@ export function buildServer(env, uid, fetchImpl = fetch) {
       annotations: WRITE,
     },
     (args) => write('fix_purchase_item', (d) => fixPurchaseItem(d, args)),
+  );
+
+  server.registerTool(
+    'add_purchase',
+    {
+      title: '매입 추가',
+      description: '매입 한 건(한 거래처의 한 날짜 영수증·명세서)을 장부에 넣습니다. 사장님이 준 매출처원장·영수증 내용을 옮길 때만 쓰고, 날짜가 여러 개면 날짜마다 따로 부르세요. 금액은 부가세 포함 실제 지불액(원). 같은 날짜·거래처·합계가 이미 있으면 막아요. 넣은 매입은 앱의 \'클로드가 바꾼 기록\'에서 되돌리면 지워져요. 사장님이 넣으라고 했을 때만 쓰세요.',
+      inputSchema: {
+        date: z.string().describe('매입 날짜 YYYY-MM-DD'),
+        vendor: z.string().describe('거래처 이름'),
+        pay_type: z.string().optional().describe('세금계산서 / 카드 / 지출증빙 (모르면 생략)'),
+        tax_invoice_issued: z.boolean().optional().describe('세금계산서를 이미 발행 받았으면 true'),
+        memo: z.string().optional(),
+        allow_duplicate: z.boolean().optional().describe('같은 날짜·거래처·합계 매입이 있어도 넣기 (정말 따로 산 경우만)'),
+        items: z
+          .array(
+            z.object({
+              name: z.string().describe('품목 이름 (명세서에 적힌 그대로)'),
+              category: z.string().describe('매입 분류 (장부에 있는 분류 이름)'),
+              qty: z.number().optional().describe('수량 (기본 1)'),
+              unit: z.string().optional().describe('단위 (병, 개, 박스…)'),
+              unit_price: z.number().optional().describe('1개 단가(부가세 포함). 생략하면 금액 ÷ 수량'),
+              amount: z.number().describe('이 줄의 실제 지불 금액(부가세 포함, 원)'),
+              pack_size: z.number().optional().describe('1개 용량 숫자 (예: 700)'),
+              pack_unit: z.string().optional().describe('용량 단위: ml, l, g, kg, 개 …'),
+            }),
+          )
+          .describe('품목 줄들 (최대 60)'),
+      },
+      annotations: { ...WRITE, idempotentHint: false },
+    },
+    (args) => write('add_purchase', (d) => addPurchase(d, args)),
   );
 
   return server;

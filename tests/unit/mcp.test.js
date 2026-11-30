@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { makeProvider, MCP_URL } from '../../src/worker/mcp/provider.js';
 import { handleAuthorize } from '../../src/worker/mcp/authorize.js';
 import { handleAiChanges } from '../../src/worker/mcp/changes.js';
-import { overview, listMenus, operatingCosts, salesMenuLinks, fixPurchaseItem, searchPurchases, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
+import { overview, listMenus, operatingCosts, salesMenuLinks, fixPurchaseItem, searchPurchases, addPurchase, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
 import { migrate } from '../../src/lib/model.js';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -241,7 +241,7 @@ describe('클로드 연결: 로그인부터 도구까지', () => {
     expect(init.body.result.instructions).toContain('코스트노트');
     const list = await rpc(tok, 'tools/list');
     const names = list.body.result.tools.map((t) => t.name);
-    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category', 'fix_purchase_item']);
+    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category', 'fix_purchase_item', 'add_purchase']);
     expect(list.body.result.tools.find((t) => t.name === 'list_menus').annotations.readOnlyHint).toBe(true);
 
     const menus = await tool(tok, 'list_menus', { category: '위스키' });
@@ -399,5 +399,20 @@ describe('fix_purchase_item: 매입 품목 분류·용량 고치기 + 되돌리�
     expect(r.purchases[0].items[0]).toMatchObject({ name: '브라우나 크래커', same_item_as: '브라우니 크래커' });
     expect(r.purchases[0]).toMatchObject({ doc_no: '30012345', doc_time: '14:05' });
     expect(searchPurchases(ledger(), { query: '부커스' }).purchases[0]).toMatchObject({ doc_no: null, doc_time: null });
+  });
+});
+
+describe('add_purchase: 매입 추가 (매출처원장 옮기기) + 되돌리기', () => {
+  const d0 = () => migrate({ version: 8, categories: ['주류·음료', '기타'], menus: [{ id: 'm', name: '노아스밀', price: 25000, ingredients: [{ id: 'g', type: 'item', itemName: 'RF노아스밀위스키(씨앤에스)', use: 30 }] }], purchases: [] });
+  it('넣으면 장부·원가에 반영, 같은 영수증은 막고, 되돌리면 지움', () => {
+    const d = d0();
+    const r = addPurchase(d, { date: '2026-01-05', vendor: '서광컴퍼니', pay_type: '세금계산서', items: [{ name: 'RF노아스밀위스키(씨앤에스)', category: '주류·음료', qty: 1, amount: 151800, pack_size: 750, pack_unit: 'ml' }, { name: '고든진 750', category: '주류·음료', qty: 2, amount: 45320, pack_size: 750, pack_unit: 'ml' }] });
+    expect(r.purchase).toMatchObject({ date: '2026-01-05', payment: '세금계산서', total: 197120 });
+    expect(d.purchases[0].items[1]).toMatchObject({ qty: 2, unitPrice: 22660, amount: 45320, discount: 0, packSize: 750, packUnit: 'ml' });
+    expect(listMenus(d, { name: '노아스밀' }).menus[0].glass.cost).toBe(6072); // 151,800 ÷ 750 × 30
+    expect(() => addPurchase(d, { date: '2026-01-05', vendor: '서광컴퍼니', items: [{ name: 'x', category: '주류·음료', amount: 197120 }] })).toThrow(/이미 있어요/);
+    expect(() => addPurchase(d, { date: '2026-01-05', vendor: '서광', items: [{ name: 'x', category: '없는분류', amount: 1 }] })).toThrow(/분류/);
+    expect(undoChange(d, r.changes[0]).ok).toBe(true);
+    expect(d.purchases).toHaveLength(0);
   });
 });

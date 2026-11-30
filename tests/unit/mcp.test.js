@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { makeProvider, MCP_URL } from '../../src/worker/mcp/provider.js';
 import { handleAuthorize } from '../../src/worker/mcp/authorize.js';
 import { handleAiChanges } from '../../src/worker/mcp/changes.js';
-import { overview, listMenus, operatingCosts, salesMenuLinks, fixPurchaseItem, searchPurchases, addPurchase, setMenuRecipe, createMenu, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
+import { overview, listMenus, operatingCosts, salesMenuLinks, fixPurchaseItem, searchPurchases, addPurchase, setMenuRecipe, createMenu, linkItems, unlinkItem, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
 import { migrate } from '../../src/lib/model.js';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -241,7 +241,7 @@ describe('클로드 연결: 로그인부터 도구까지', () => {
     expect(init.body.result.instructions).toContain('코스트노트');
     const list = await rpc(tok, 'tools/list');
     const names = list.body.result.tools.map((t) => t.name);
-    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category', 'fix_purchase_item', 'add_purchase', 'set_menu_recipe', 'create_menu']);
+    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category', 'fix_purchase_item', 'add_purchase', 'set_menu_recipe', 'create_menu', 'link_items', 'unlink_item']);
     expect(list.body.result.tools.find((t) => t.name === 'list_menus').annotations.readOnlyHint).toBe(true);
 
     const menus = await tool(tok, 'list_menus', { category: '위스키' });
@@ -467,5 +467,33 @@ describe('create_menu: 메뉴 만들기 (+재료) + 되돌리기', () => {
     expect(createMenu(d, { name: '김렛' }).note).toMatch(/재료가 없어서/);
     expect(undoChange(d, r.changes[0]).ok).toBe(true);
     expect(d.menus.map((m) => m.name)).toEqual(['기네스 잔', '김렛']);
+  });
+});
+
+describe('link_items / unlink_item: 이름·용량이 다른 품목 묶기 → 가장 최근 매입의 ml당 단가', () => {
+  const d0 = () => migrate({
+    version: 8, categories: ['주류·음료', '기타'],
+    menus: [{ id: 'f', name: '파우스트', price: 21000, ingredients: [{ id: 'g', type: 'item', itemName: '바카디 라이트750(에프제이)', use: 45, packSize: 750 }] }],
+    purchases: [
+      { id: 'a', date: '2026-10-20', vendor: '서광', items: [{ id: '1', name: '바카디 라이트750(에프제이)', category: '주류·음료', qty: 1, unitPrice: 22110, amount: 22110, packSize: 750, packUnit: 'ml' }] },
+      { id: 'b', date: '2026-11-25', vendor: '코스트코', items: [{ id: '2', name: '바카디슈페리에1L', category: '주류·음료', qty: 1, unitPrice: 19990, amount: 19990, packSize: 1000, packUnit: 'ml' }] },
+    ],
+  });
+  const cost = (d) => listMenus(d, { name: '파우스트' }).menus[0].glass.cost;
+  it('묶으면 가장 최근(1L 19,990원) 기준, 메뉴에 적은 750은 같은 이름 매입에만, 되돌리기·빼기', () => {
+    const d = d0();
+    expect(cost(d)).toBe(Math.round((22110 * 45) / 750)); // 1,327 (묶기 전)
+    const r = linkItems(d, { representative: '바카디 라이트750(에프제이)', names: ['바카디슈페리에1L'] });
+    expect(r.group.names).toEqual(['바카디슈페리에1L', '바카디 라이트750(에프제이)']);
+    expect(r.group.latest).toMatchObject({ name: '바카디슈페리에1L', pack: '1000ml' });
+    expect(cost(d)).toBe(Math.round((19990 * 45) / 1000)); // 900 (1L 의 ml당 단가)
+    expect(linkItems(d, { representative: '바카디 라이트750(에프제이)', names: ['바카디슈페리에1L'] }).note).toMatch(/이미/);
+    expect(() => linkItems(d, { representative: '바카디', names: ['없는술'] })).toThrow(/매입 기록이 없어요/);
+    expect(undoChange(d, r.changes[0]).ok).toBe(true);
+    expect(cost(d)).toBe(1327);
+    linkItems(d, { representative: '바카디 라이트750(에프제이)', names: ['바카디슈페리에1L'] });
+    expect(() => unlinkItem(d, { name: '바카디 라이트750(에프제이)' })).toThrow(/대표 이름/);
+    unlinkItem(d, { name: '바카디슈페리에1L' });
+    expect(cost(d)).toBe(1327);
   });
 });

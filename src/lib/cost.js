@@ -3,7 +3,8 @@
 
 /**
  * 재료 1개의 1잔당 원가. cost=null 이면 계산 불가(reason)
- * 1개 용량은 메뉴에 직접 적은 값 → 그 매입 건의 용량 → 같은 품목의 최근 용량 기록 순으로 사용
+ * 1개 용량은 메뉴에 직접 적은 값(같은 이름 매입일 때) → 그 매입 건의 용량 → 같은 품목의 최근 용량 기록 순으로 사용
+ * (묶인 품목은 가장 최근 매입 건의 단가 ÷ 그 건의 용량. 같은 날이면 나중에 넣은 기록)
  */
 export function ingredientCost(g, index) {
   if (g.type === 'manual') {
@@ -13,7 +14,10 @@ export function ingredientCost(g, index) {
   const hist = index.history(g.itemName);
   if (!hist.length) return { cost: null, reason: '매입 기록 없음' };
   const spec = index.spec(g.itemName);
-  const packOf = (row) => Number(g.packSize) || Number(row.item.packSize) || spec?.packSize || 0;
+  // 메뉴에 직접 적은 용량은 그 재료 이름으로 산 매입에만. 같은 품목으로 묶인 다른 이름(다른 거래처·다른 용량)으로 산 건은
+  // 그 매입 건의 용량을 씀 (예: 바카디 750ml 22,110원 ↔ 바카디 1L 19,990원 → 가장 최근 건의 ml당 단가)
+  const own = (row) => String(row.name).replace(/\s+/g, '').toLowerCase() === String(g.itemName).replace(/\s+/g, '').toLowerCase();
+  const packOf = (row) => (own(row) ? Number(g.packSize) || Number(row.item.packSize) : Number(row.item.packSize) || Number(g.packSize)) || spec?.packSize || 0;
   const [latest, previous] = hist;
   const unit = g.unit || latest.item.packUnit || spec?.packUnit || '';
   const pack = packOf(latest);

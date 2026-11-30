@@ -4,7 +4,7 @@ import { buildItemIndex } from '../../lib/itemIndex.js';
 import { menuCost, judgeMenu, currentMinMargin, bottleCost, judgeBottle, priceForTarget, priceForMargin, bottleRefs } from '../../lib/cost.js';
 import { netUnitPrice, UNCATEGORIZED, sanitizePurchase, purchaseTotal, sanitizeMenu } from '../../lib/model.js';
 import { findDuplicate } from '../../lib/duplicate.js';
-import { canonicalName, findSimilar } from '../../lib/itemLinks.js';
+import { canonicalName, findSimilar, linkInto, unlink, groupKey } from '../../lib/itemLinks.js';
 import { normKey } from '../../lib/format.js';
 import { LedgerError } from './ledger.js';
 import { opsSummary, investMonthly, investPlanned, averageCostRate, breakEven, INVEST_CATEGORIES, OPEX_CATEGORY } from '../../lib/ops.js';
@@ -419,6 +419,51 @@ export function createMenu(data, { name, price, bottle_price, category, ingredie
   };
 }
 
+/** 장부에 있는 매입 품목 이름인지 확인 (없으면 비슷한 이름 안내) */
+function needItem(data, index, raw) {
+  const n = String(raw ?? '').trim();
+  if (!n) throw new LedgerError('bad_input', '품목 이름을 알려 주세요.');
+  if (!index.history(n).length) {
+    const sim = findSimilar(n, index.pickList().map((x) => x.name));
+    throw new LedgerError('not_found', `"${n}" 매입 기록이 없어요.${sim ? ` 혹시 "${sim.name}"인가요?` : ''}`);
+  }
+  return n;
+}
+
+const groupView = (data, index, name) => {
+  const h = index.history(name);
+  return { representative: canonicalName(data.itemLinks, name), names: index.names(name), latest: h[0] ? { date: h[0].date, vendor: h[0].vendor, name: h[0].name, net_unit_price: r0(h[0].price), pack: packText(h[0].item.packSize, h[0].item.packUnit) || null } : null };
+};
+
+/**
+ * 같은 품목으로 묶기: 이름이 다른 매입 품목들(다른 거래처·다른 용량도 됨)을 대표 이름 하나로.
+ * 원가는 묶인 이름 중 가장 최근 매입 건의 (단가 ÷ 그 건의 1개 용량). 같은 날이면 나중에 넣은 기록
+ */
+export function linkItems(data, { representative, names }) {
+  let index = buildItemIndex(data.purchases, data.itemLinks);
+  const rep = needItem(data, index, representative);
+  if (!Array.isArray(names) || !names.length) throw new LedgerError('bad_input', '묶을 다른 이름(names)을 하나 이상 알려 주세요.');
+  const before = structuredClone(data.itemLinks);
+  let links = data.itemLinks;
+  for (const raw of names) links = linkInto(links, needItem(data, index, raw), rep);
+  if (JSON.stringify(links) === JSON.stringify(before)) return { changes: [], group: groupView(data, index, rep), note: '이미 같은 품목으로 묶여 있어요.' };
+  data.itemLinks = links;
+  index = buildItemIndex(data.purchases, data.itemLinks);
+  const g = groupView(data, index, rep);
+  return { changes: [change({ kind: 'item_link', label: '같은 품목 묶기', itemName: g.representative, names: g.names, before, after: structuredClone(links) })], group: g };
+}
+
+/** 묶음에서 빼기 (대표 이름이 아닌 이름만) */
+export function unlinkItem(data, { name }) {
+  const index = buildItemIndex(data.purchases, data.itemLinks);
+  const n = needItem(data, index, name);
+  if (!data.itemLinks[groupKey({}, n)]) throw new LedgerError('bad_input', `"${n}"은(는) 묶음에 들어 있지 않거나 대표 이름이에요. 대표 이름은 뺄 수 없어요 — 다른 이름들을 빼세요.`);
+  const before = structuredClone(data.itemLinks);
+  const rep = canonicalName(data.itemLinks, n);
+  data.itemLinks = unlink(data.itemLinks, n);
+  return { changes: [change({ kind: 'item_link', label: '묶음에서 빼기', itemName: n, names: [n, rep], before, after: structuredClone(data.itemLinks) })], removed: n, from: rep };
+}
+
 /**
  * 되돌리기: 바꾼 뒤 그대로일 때만 (그 사이 사장님이 앱에서 또 바꿨으면 건드리지 않음)
  * @returns {{ok: boolean, message: string}}
@@ -437,6 +482,11 @@ export function undoChange(data, ch) {
     if (data.menus.some((m) => m.category === ch.category)) return { ok: false, message: `"${ch.category}" 분류에 메뉴가 있어서 지우지 않았어요.` };
     data.menuCategories = data.menuCategories.filter((c) => c !== ch.category); // 그 사이 정한 최소 마진 기록은 남겨 둠
     return { ok: true, message: `"${ch.category}" 분류를 지웠어요.` };
+  }
+  if (ch.kind === 'item_link') {
+    if (JSON.stringify(data.itemLinks) !== JSON.stringify(ch.after)) return { ok: false, message: `품목 묶음이 그 뒤에 또 바뀌어서 "${ch.itemName}" ${ch.label}를 되돌리지 않았어요. 앱 가격 추이에서 직접 고쳐 주세요.` };
+    data.itemLinks = structuredClone(ch.before);
+    return { ok: true, message: `"${ch.itemName}" ${ch.label}를 되돌렸어요.` };
   }
   if (ch.kind === 'menu_create') {
     const m = data.menus.find((x) => x.id === ch.menuId);

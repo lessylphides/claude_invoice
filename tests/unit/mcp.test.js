@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { makeProvider, MCP_URL } from '../../src/worker/mcp/provider.js';
 import { handleAuthorize } from '../../src/worker/mcp/authorize.js';
 import { handleAiChanges } from '../../src/worker/mcp/changes.js';
-import { overview, listMenus, operatingCosts, salesMenuLinks, fixPurchaseItem, searchPurchases, addPurchase, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
+import { overview, listMenus, operatingCosts, salesMenuLinks, fixPurchaseItem, searchPurchases, addPurchase, setMenuRecipe, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
 import { migrate } from '../../src/lib/model.js';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -241,7 +241,7 @@ describe('클로드 연결: 로그인부터 도구까지', () => {
     expect(init.body.result.instructions).toContain('코스트노트');
     const list = await rpc(tok, 'tools/list');
     const names = list.body.result.tools.map((t) => t.name);
-    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category', 'fix_purchase_item', 'add_purchase']);
+    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category', 'fix_purchase_item', 'add_purchase', 'set_menu_recipe']);
     expect(list.body.result.tools.find((t) => t.name === 'list_menus').annotations.readOnlyHint).toBe(true);
 
     const menus = await tool(tok, 'list_menus', { category: '위스키' });
@@ -414,5 +414,37 @@ describe('add_purchase: 매입 추가 (매출처원장 옮기기) + 되돌리기
     expect(() => addPurchase(d, { date: '2026-01-05', vendor: '서광', items: [{ name: 'x', category: '없는분류', amount: 1 }] })).toThrow(/분류/);
     expect(undoChange(d, r.changes[0]).ok).toBe(true);
     expect(d.purchases).toHaveLength(0);
+  });
+});
+
+describe('set_menu_recipe: 메뉴 재료·사용량 + 되돌리기', () => {
+  const d0 = () => migrate({
+    version: 8, categories: ['주류·음료', '기타'],
+    menus: [{ id: 'k', name: '김렛', price: 18000, ingredients: [] }],
+    purchases: [{ id: 'p', date: '2026-01-05', vendor: '서광', items: [
+      { id: 'a', name: '고든진 750', category: '주류·음료', qty: 2, unitPrice: 22660, amount: 45320, packSize: 750, packUnit: 'ml' },
+      { id: 'b', name: '라임주스', category: '주류·음료', qty: 1, unitPrice: 10000, amount: 10000, packSize: 1000, packUnit: 'ml' },
+    ] }],
+  });
+  it('재료를 넣으면 원가가 생기고, 되돌리면 원래대로', () => {
+    const d = d0();
+    const r = setMenuRecipe(d, { menu: '김렛', ingredients: [{ item: '고든진 750', use: 45 }, { item: '라임주스', use: 20, unit: 'ml' }, { name: '시럽', cost: 100 }] });
+    expect(r.cost_before).toBeNull();
+    expect(r.cost_after).toBe(Math.round((22660 * 45) / 750 + (10000 * 20) / 1000 + 100)); // 1,360 + 200 + 100
+    expect(d.menus[0].ingredients.map((g) => g.itemName || g.name)).toEqual(['고든진 750', '라임주스', '시럽']);
+    // add: 같은 품목은 사용량만 바꿈
+    const r2 = setMenuRecipe(d, { menu: '김렛', mode: 'add', ingredients: [{ item: '고든진 750', use: 50 }] });
+    expect(d.menus[0].ingredients).toHaveLength(3);
+    expect(d.menus[0].ingredients[0].use).toBe(50);
+    expect(undoChange(d, r2.changes[0]).ok).toBe(true);
+    expect(d.menus[0].ingredients[0].use).toBe(45);
+    expect(undoChange(d, r.changes[0]).ok).toBe(true);
+    expect(d.menus[0].ingredients).toEqual([]);
+  });
+  it('매입 기록 없는 품목·사용량 없음·단위 다름은 거절', () => {
+    const d = d0();
+    expect(() => setMenuRecipe(d, { menu: '김렛', ingredients: [{ item: '봄베이 진', use: 45 }] })).toThrow(/매입 기록이 없어요/);
+    expect(() => setMenuRecipe(d, { menu: '김렛', ingredients: [{ item: '고든진 750' }] })).toThrow(/사용량/);
+    expect(() => setMenuRecipe(d, { menu: '김렛', ingredients: [{ item: '고든진 750', use: 45, unit: 'g' }] })).toThrow(/단위/);
   });
 });

@@ -4,7 +4,7 @@ import { buildItemIndex } from '../../lib/itemIndex.js';
 import { menuCost, judgeMenu, currentMinMargin, bottleCost, judgeBottle, priceForTarget, priceForMargin, bottleRefs } from '../../lib/cost.js';
 import { netUnitPrice, UNCATEGORIZED, sanitizePurchase, purchaseTotal } from '../../lib/model.js';
 import { findDuplicate } from '../../lib/duplicate.js';
-import { canonicalName } from '../../lib/itemLinks.js';
+import { canonicalName, findSimilar } from '../../lib/itemLinks.js';
 import { normKey } from '../../lib/format.js';
 import { LedgerError } from './ledger.js';
 import { opsSummary, investMonthly, investPlanned, averageCostRate, breakEven, INVEST_CATEGORIES, OPEX_CATEGORY } from '../../lib/ops.js';
@@ -330,6 +330,66 @@ export function addPurchase(data, { date, vendor, pay_type = '', tax_invoice_iss
   };
 }
 
+const RECIPE_UNITS = ['ml', 'g', '개', '병'];
+const ingText = (g) => (g.type === 'manual' ? `${g.name} ${g.cost}원` : `${g.itemName} ${g.use}${g.unit || ''}`);
+
+/**
+ * 메뉴 레시피(재료·한 잔 사용량) 정하기. 사용량은 사장님이 준 값만 (지어내지 않음)
+ * - mode 'replace'(기본): 재료 목록을 통째로 바꿈 / 'add': 기존 재료에 더함(같은 품목이면 사용량만 바꿈)
+ * - 재료: { item, use, unit? } 매입 품목 (장부에 매입 기록이 있어야 함, 묶인 이름이면 대표 이름으로 저장)
+ *         { name, cost } 영수증에 없는 재료의 1잔당 원가
+ */
+export function setMenuRecipe(data, { menu, ingredients, mode = 'replace' }) {
+  const m = findMenu(data, menu);
+  if (!Array.isArray(ingredients) || !ingredients.length) throw new LedgerError('bad_input', '재료(ingredients)를 하나 이상 알려 주세요.');
+  if (ingredients.length > 20) throw new LedgerError('bad_input', '재료는 20개까지예요.');
+  if (!['replace', 'add'].includes(mode)) throw new LedgerError('bad_input', "mode 는 'replace' 또는 'add' 예요.");
+  const index = buildItemIndex(data.purchases, data.itemLinks);
+  const names = index.pickList().map((x) => x.name);
+  const next = ingredients.map((g, i) => {
+    if (g.item != null) {
+      const raw = String(g.item).trim();
+      if (!index.history(raw).length) {
+        const sim = findSimilar(raw, names);
+        throw new LedgerError('not_found', `"${raw}" 매입 기록이 없어요.${sim ? ` 혹시 "${sim.name}"인가요?` : ''} search_purchases 로 품목 이름을 확인해 주세요.`);
+      }
+      const use = Number(g.use);
+      if (!(use > 0) || use > 100000) throw new LedgerError('bad_input', `"${raw}" 한 잔 사용량(use)을 0보다 큰 숫자로 알려 주세요. 사장님이 준 값만 쓰세요.`);
+      const spec = index.spec(raw);
+      const unit = String(g.unit || spec?.packUnit || '').trim().toLowerCase();
+      if (unit && !RECIPE_UNITS.includes(unit)) throw new LedgerError('bad_input', `"${raw}" 단위(unit)는 ${RECIPE_UNITS.join(', ')} 중 하나예요.`);
+      if (unit && spec?.packUnit && unit !== spec.packUnit) throw new LedgerError('bad_input', `"${raw}" 매입 용량 단위는 ${spec.packUnit} 인데 사용량 단위가 ${unit} 예요. 같은 단위로 알려 주세요 (1개 용량을 고치려면 fix_purchase_item).`);
+      return { id: crypto.randomUUID(), type: 'item', itemName: canonicalName(data.itemLinks || {}, raw), packSize: 0, unit, use };
+    }
+    if (g.name != null) {
+      const cost = Math.round(Number(g.cost));
+      if (!String(g.name).trim() || !Number.isFinite(cost) || cost < 0 || cost > 1000000) throw new LedgerError('bad_input', `${i + 1}번째 재료: 이름(name)과 1잔당 원가(cost)를 알려 주세요.`);
+      return { id: crypto.randomUUID(), type: 'manual', name: String(g.name).trim().slice(0, 60), cost };
+    }
+    throw new LedgerError('bad_input', `${i + 1}번째 재료: 매입 품목(item)+사용량(use) 또는 이름(name)+원가(cost)를 알려 주세요.`);
+  });
+  const before = structuredClone(m.ingredients);
+  const costBefore = menuCost(m, index);
+  let after;
+  if (mode === 'add') {
+    after = structuredClone(m.ingredients);
+    for (const g of next) {
+      const same = after.find((x) => (g.type === 'item' ? x.type === 'item' && index.key(x.itemName) === index.key(g.itemName) : x.type === 'manual' && x.name === g.name));
+      if (same) Object.assign(same, g.type === 'item' ? { use: g.use, unit: g.unit } : { cost: g.cost });
+      else after.push(g);
+    }
+  } else after = next;
+  m.ingredients = after;
+  const costAfter = menuCost(m, index);
+  const r0c = (c) => (c.rate == null && !c.parts.some((p) => p.cost != null) ? null : Math.round(c.cost));
+  return {
+    changes: [change({ kind: 'menu_recipe', menuId: m.id, menuName: m.name, label: '레시피', before, after: structuredClone(after), beforeText: before.map(ingText).join(', ') || '없음', afterText: after.map(ingText).join(', ') })],
+    cost_before: r0c(costBefore),
+    cost_after: r0c(costAfter),
+    menu: menuView(m, index, data),
+  };
+}
+
 /**
  * 되돌리기: 바꾼 뒤 그대로일 때만 (그 사이 사장님이 앱에서 또 바꿨으면 건드리지 않음)
  * @returns {{ok: boolean, message: string}}
@@ -348,6 +408,13 @@ export function undoChange(data, ch) {
     if (data.menus.some((m) => m.category === ch.category)) return { ok: false, message: `"${ch.category}" 분류에 메뉴가 있어서 지우지 않았어요.` };
     data.menuCategories = data.menuCategories.filter((c) => c !== ch.category); // 그 사이 정한 최소 마진 기록은 남겨 둠
     return { ok: true, message: `"${ch.category}" 분류를 지웠어요.` };
+  }
+  if (ch.kind === 'menu_recipe') {
+    const m = data.menus.find((x) => x.id === ch.menuId);
+    if (!m) return { ok: false, message: `"${ch.menuName}" 메뉴가 지워져서 되돌릴 수 없어요.` };
+    if (JSON.stringify(m.ingredients) !== JSON.stringify(ch.after)) return { ok: false, message: `"${ch.menuName}" 레시피가 그 뒤에 다시 바뀌어서 되돌리지 않았어요.` };
+    m.ingredients = structuredClone(ch.before);
+    return { ok: true, message: `"${ch.menuName}" 레시피를 되돌렸어요.` };
   }
   if (ch.kind === 'purchase_add') {
     const p = data.purchases.find((x) => x.id === ch.purchaseId);

@@ -185,8 +185,8 @@ export function buildServer(env, uid, fetchImpl = fetch) {
   server.registerTool(
     'fix_purchase_item',
     {
-      title: '매입 품목 분류·용량 고치기',
-      description: '매입 기록의 품목 하나에서 매입 분류나 한 개 용량(예: 700ml → 750ml)을 고칩니다. 금액·수량·이름은 바꾸지 않아요. 날짜와 품목 이름(일부)으로 찾고, 같은 날 여러 개면 거래처로 좁혀요. 사장님이 고치라고 했을 때만 쓰세요.',
+      title: '매입 품목 분류·용량·수량 고치기',
+      description: '매입 기록의 품목 하나에서 매입 분류, 한 개 용량(예: 700ml → 750ml), 수량·금액을 고칩니다. 수량(qty)만 주면 단가는 그대로 두고 금액 = 수량 × 단가 − 할인 (앱과 같음). 영수증 합계는 맞고 수량만 잘못 읽힌 경우처럼 금액을 그대로 두려면 amount 에 지금 금액을 같이 주세요(단가가 다시 계산됨). 품목 이름은 바꾸지 않아요. 날짜와 품목 이름(일부)으로 찾고, 같은 날 여러 개면 거래처로 좁혀요. 사장님이 고치라고 했을 때만 쓰세요.',
       inputSchema: {
         date: z.string().describe('매입 날짜 YYYY-MM-DD'),
         item: z.string().describe('품목 이름 (일부도 됨)'),
@@ -194,6 +194,8 @@ export function buildServer(env, uid, fetchImpl = fetch) {
         category: z.string().optional().describe('바꿀 매입 분류 (장부에 있는 분류 이름)'),
         pack_size: z.number().optional().describe('바꿀 한 개 용량 숫자 (예: 750)'),
         pack_unit: z.string().optional().describe('용량 단위: ml, l, g, kg, 개 … (생략하면 지금 단위)'),
+        qty: z.number().optional().describe('바꿀 수량'),
+        amount: z.number().optional().describe('바꿀 이 줄 금액(부가세 포함, 원). 수량만 고치고 금액은 그대로 두려면 지금 금액'),
       },
       annotations: WRITE,
     },

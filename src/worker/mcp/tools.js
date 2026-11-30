@@ -254,10 +254,10 @@ const PACK_UNITS = ['ml', 'l', 'g', 'kg', '개', '병', '팩', '봉', '캔', '�
  * 매입 품목의 분류·용량 고치기 (금액·수량·이름은 안 바꿈: 영수증 그대로)
  * @param {{ date: string, item: string, vendor?: string, category?: string, pack_size?: number, pack_unit?: string }} args
  */
-export function fixPurchaseItem(data, { date, item, vendor, category, pack_size, pack_unit }) {
+export function fixPurchaseItem(data, { date, item, vendor, category, pack_size, pack_unit, qty, amount }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new LedgerError('bad_input', '매입 날짜(date)를 YYYY-MM-DD 로 알려 주세요.');
   if (!item) throw new LedgerError('bad_input', '고칠 품목 이름(item)을 알려 주세요.');
-  if (category == null && pack_size == null) throw new LedgerError('bad_input', '바꿀 분류(category)나 용량(pack_size)을 알려 주세요.');
+  if (category == null && pack_size == null && qty == null && amount == null) throw new LedgerError('bad_input', '바꿀 분류(category)·용량(pack_size)·수량(qty)·금액(amount) 중 하나를 알려 주세요.');
   const q = normKey(item);
   const v = vendor ? normKey(vendor) : '';
   const hits = [];
@@ -291,7 +291,28 @@ export function fixPurchaseItem(data, { date, item, vendor, category, pack_size,
       it.packUnit = unit;
     }
   }
-  return { changes, item: { date: p.date, vendor: p.vendor, name: it.name, category: it.category, pack: packText(it.packSize, it.packUnit) || null } };
+  if (qty != null || amount != null) {
+    // 수량만: 단가는 그대로, 금액 = 수량 × 단가 − 할인 (앱 수정 화면과 같음). 금액도 주면 그 금액으로, 단가 = (금액 + 할인) ÷ 수량
+    const q = qty != null ? Number(qty) : Number(it.qty) || 1;
+    if (!(q > 0) || q > 100000) throw new LedgerError('bad_input', '수량(qty)은 0보다 큰 숫자로 알려 주세요.');
+    const disc = Number(it.discount) || 0;
+    let a;
+    let up = Number(it.unitPrice) || 0;
+    if (amount != null) {
+      a = Math.round(Number(amount));
+      if (!Number.isFinite(a) || Math.abs(a) > 100000000) throw new LedgerError('bad_input', '금액(amount)을 원 단위 숫자로 알려 주세요.');
+      up = Math.round((a + disc) / q);
+    } else a = Math.round(q * up - disc);
+    const vals = (x) => ({ qty: Number(x.qty) || 0, unitPrice: Number(x.unitPrice) || 0, amount: Number(x.amount) || 0 });
+    const beforeVals = vals(it);
+    const afterVals = { qty: q, unitPrice: up, amount: a };
+    if (JSON.stringify(beforeVals) !== JSON.stringify(afterVals)) {
+      const t = (v) => `${v.qty}${it.unit || '개'} · ${v.amount.toLocaleString('ko-KR')}원`;
+      changes.push(change({ ...base, field: 'qty', label: '수량·금액', before: t(beforeVals), after: t(afterVals), beforeVals, afterVals }));
+      Object.assign(it, afterVals);
+    }
+  }
+  return { changes, item: { date: p.date, vendor: p.vendor, name: it.name, category: it.category, pack: packText(it.packSize, it.packUnit) || null, qty: it.qty, unit_price: it.unitPrice, amount: it.amount }, purchase_total: purchaseTotal(p) };
 }
 
 /**
@@ -513,6 +534,12 @@ export function undoChange(data, ch) {
     const p = data.purchases.find((x) => x.id === ch.purchaseId);
     const it = p?.items.find((x) => x.id === ch.itemId);
     if (!it) return { ok: false, message: `${ch.date} "${ch.itemName}" 매입이 지워져서 되돌릴 수 없어요.` };
+    if (ch.field === 'qty') {
+      const cur = { qty: Number(it.qty) || 0, unitPrice: Number(it.unitPrice) || 0, amount: Number(it.amount) || 0 };
+      if (JSON.stringify(cur) !== JSON.stringify(ch.afterVals)) return { ok: false, message: `${ch.date} "${ch.itemName}" ${ch.label}이(가) 그 뒤에 다시 바뀌어서 되돌리지 않았어요.` };
+      Object.assign(it, ch.beforeVals);
+      return { ok: true, message: `${ch.date} "${ch.itemName}" ${ch.label}을(를) 되돌렸어요.` };
+    }
     const now = ch.field === 'pack' ? packText(it.packSize, it.packUnit) : it.category;
     if (now !== ch.after) return { ok: false, message: `${ch.date} "${ch.itemName}" ${ch.label}이(가) 그 뒤에 다시 바뀌어서 되돌리지 않았어요.` };
     if (ch.field === 'category') {

@@ -162,3 +162,35 @@ test('날짜 상세의 추가 버튼은 촬영/앨범/직접 입력 메뉴를 �
   await sheet(page).locator('[data-src=manual]').click();
   await expect(page.locator('form.editor [name=date]')).toHaveValue('2026-11-10');
 });
+
+test('품목 찾기: 이름 일부로 모든 달 매입 줄 → 누르면 수정 화면(그 품목 강조·수량 칸) → 저장', async ({ page }) => {
+  const errors = await openApp(page, { data: seed() });
+  await page.locator('[data-act=find]').click();
+  const s = sheet(page);
+  await s.locator('.find-q').fill('대파');
+  await expect(s.locator('.find-row')).toHaveCount(1);
+  await expect(s.locator('.find-row')).toContainText('가락청과');
+  await s.locator('.find-q').fill('양파');
+  await expect(s.locator('.find-row')).toHaveCount(2);
+  await s.locator('.find-q').fill('대파');
+  await s.locator('.find-row').click();
+  const ed = sheet(page);
+  const row = ed.locator('.item-edit.focus-item');
+  await expect(row.locator('[data-f=name]')).toHaveValue('대파');
+  await expect(row.locator('[data-f=qty]')).toBeFocused();
+  await row.locator('[data-f=qty]').fill('5');
+  await ed.locator('form.editor button[type=submit]').click();
+  // 찾기 목록이 바로 새 수량으로
+  await expect(sheet(page).locator('.find-row')).toContainText('5');
+  expect(errors).toEqual([]);
+});
+
+test('가격 추이의 수정 버튼은 그 영수증 수정 화면으로 바로', async ({ page }) => {
+  await openApp(page, { data: seed() });
+  await page.locator('.cell[data-date="2026-11-03"]').click();
+  await sheet(page).locator('.item-btn').first().click();
+  const t = sheet(page);
+  await expect(t.locator('[data-edit-p]')).toHaveCount(2); // 양파 매입 두 번
+  await t.locator('[data-edit-p]').first().click();
+  await expect(sheet(page).locator('.item-edit.focus-item [data-f=qty]')).toBeFocused();
+});

@@ -18,7 +18,7 @@ const specOf = (name) => store.index.spec(name);
  * @param {{imageFiles?:File[], note?:string}} opts
  * @returns {Promise<object|null>} 저장된 purchase 또는 null(취소)
  */
-export function openEditor(draft, { imageFiles = [], note } = {}) {
+export function openEditor(draft, { imageFiles = [], note, focusItemId = null } = {}) {
   const isEdit = !!(draft.id && store.get(draft.id));
   const p = structuredClone({
     date: todayStr(), vendor: '', payType: '', taxIssued: false, memo: '', items: [], ...draft,
@@ -142,6 +142,20 @@ export function openEditor(draft, { imageFiles = [], note } = {}) {
           updateSum();
         };
         drawItems();
+        // 품목 찾기·가격 추이에서 열었으면 그 품목을 강조하고 수량 칸으로
+        if (focusItemId) {
+          const idx = p.items.findIndex((i) => i.id === focusItemId);
+          const row = idx >= 0 ? itemsEl.querySelector(`.item-edit[data-idx="${idx}"]`) : null;
+          if (row) {
+            row.classList.add('focus-item');
+            requestAnimationFrame(() => {
+              row.scrollIntoView({ block: 'center' });
+              const qty = row.querySelector('[data-f=qty]');
+              qty?.focus({ preventScroll: true });
+              qty?.select?.();
+            });
+          }
+        }
 
         itemsEl.addEventListener('input', (e) => {
           const f = e.target.dataset.f;

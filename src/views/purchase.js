@@ -12,6 +12,7 @@ import { view, monthKey, rerender, shiftMonth, goToday } from '../state.js';
 import { openDay } from './day.js';
 import { openTrend } from './trend.js';
 import { openCaptureMenu } from './capture.js';
+import { openItemFind } from './itemFind.js';
 import { sync } from '../sync.js';
 import { levelBadge } from './level.js';
 import { onboardingCard, handleOnboardClick } from './onboarding.js';
@@ -46,6 +47,8 @@ export function renderPurchaseTab() {
       <div class="dow" aria-hidden="true">${['일', '월', '화', '수', '목', '금', '토'].map((d) => `<span>${d}</span>`).join('')}</div>
       <div class="days">${calendarCells(mp)}</div>
     </section>
+
+    <button type="button" class="btn ghost find-open" data-act="find">🔎 품목 찾기 <small>수량·금액 고치기</small></button>
 
     <section class="summary">
       <div class="seg" role="tablist" aria-label="월 매입 보기">
@@ -183,6 +186,7 @@ export function handlePurchaseClick(e, { openSettings }) {
   else if (t.dataset.act === 'today') goToday();
   else if (t.dataset.act === 'settings') openSettings();
   else if (t.dataset.act === 'capture') openCaptureMenu();
+  else if (t.dataset.act === 'find') openItemFind();
   else if (t.dataset.act === 'backup-now') backupNow();
   else if (t.dataset.act === 'backup-later') store.snoozeBackup(addDays(todayStr(), SNOOZE_DAYS));
   else if (t.dataset.act === 'edit-pcats') openPurchaseCategoryEditor();

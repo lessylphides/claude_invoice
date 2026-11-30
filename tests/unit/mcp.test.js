@@ -394,6 +394,16 @@ describe('fix_purchase_item: 매입 품목 분류·용량 고치기 + 되돌리�
     expect(undoChange(d, r2.changes[0]).ok).toBe(true);
     expect(d.purchases[1].items[0].category).toBe('주류·음료');
   });
+  it('수량 고치기: 수량만이면 단가 유지·금액 다시, 금액도 주면 단가 다시, 되돌리기', () => {
+    const d = ledger();
+    const r = fixPurchaseItem(d, { date: '2026-11-19', item: '브라우나', qty: 2 });
+    expect(r.item).toMatchObject({ qty: 2, unit_price: 30000, amount: 60000 });
+    expect(r.changes[0]).toMatchObject({ field: 'qty', label: '수량·금액' });
+    expect(undoChange(d, r.changes[0]).ok).toBe(true);
+    expect(d.purchases[2].items[0]).toMatchObject({ qty: 1, unitPrice: 30000, amount: 30000 });
+    const r2 = fixPurchaseItem(d, { date: '2026-11-19', item: '브라우나', qty: 2, amount: 30000 }); // 합계는 맞고 수량만 잘못
+    expect(r2.item).toMatchObject({ qty: 2, unit_price: 15000, amount: 30000 });
+  });
   it('매입 찾기 결과에 묶음 대표 이름(same_item_as)', () => {
     const r = searchPurchases(ledger(), { query: '브라우나' });
     expect(r.purchases[0].items[0]).toMatchObject({ name: '브라우나 크래커', same_item_as: '브라우니 크래커' });

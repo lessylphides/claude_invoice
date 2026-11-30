@@ -7,6 +7,7 @@ import { store } from '../store.js';
 import { view, goToMonth } from '../state.js';
 import { openDay } from './day.js';
 import { pickItem } from './itemPicker.js';
+import { openEditor } from './editor.js';
 
 /** 1000ml → 1L, 12000ml → 12L, 500g → 500g */
 const packLabel = ({ packSize, packUnit }) =>
@@ -53,18 +54,24 @@ export function openTrend(name, vendor = null) {
         ${sameItemSection(name)}
         <table class="hist">
           <caption class="sr-only">${esc(name)} 매입 이력</caption>
-          <thead><tr><th scope="col">날짜</th><th scope="col">거래처</th><th scope="col">수량</th><th scope="col">단가</th><th scope="col">금액</th></tr></thead>
+          <thead><tr><th scope="col">날짜</th><th scope="col">거래처</th><th scope="col">수량</th><th scope="col">단가</th><th scope="col">금액</th><th scope="col"><span class="sr-only">수정</span></th></tr></thead>
           <tbody>${[...pts]
             .reverse()
             .map(
               (p) => `<tr><td><button class="link" data-date="${p.date}">${shortDate(p.date)}</button></td><td>${esc(p.vendor)}</td><td>${p.qty ? num(p.qty) + esc(p.unit || '') : ''}</td><td>${num(p.price)}${
                 p.origPrice != null ? `<small class="disc">${packLabel(p)} ${num(p.origPrice)}원에서 환산</small>` : ''
-              }${p.discount ? `<small class="disc">정가 ${num(p.listPrice)}<br>-${num(p.discount)}</small>` : ''}</td><td>${num(p.amount)}</td></tr>`,
+              }${p.discount ? `<small class="disc">정가 ${num(p.listPrice)}<br>-${num(p.discount)}</small>` : ''}</td><td>${num(p.amount)}</td><td><button class="link" data-edit-p="${esc(p.purchaseId)}" data-edit-i="${esc(p.itemId)}" aria-label="${shortDate(p.date)} ${esc(p.vendor)} 수정">수정</button></td></tr>`,
             )
             .join('')}</tbody>
         </table>`;
       renderTrendChart(body.querySelector('.chart-host'), pts);
       body.addEventListener('click', async (e) => {
+        const ed = e.target.closest('[data-edit-p]');
+        if (ed) {
+          const pp = store.get(ed.dataset.editP);
+          if (pp) openEditor(pp, { focusItemId: ed.dataset.editI });
+          return;
+        }
         const t = e.target.closest('[data-scope],[data-date],[data-link],[data-unlink]');
         if (!t) return;
         if (t.dataset.link !== undefined) {

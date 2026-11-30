@@ -78,6 +78,8 @@ export function pricePoints(index, name) {
     .history(name)
     .map((r) => ({
       date: r.date,
+      purchaseId: r.purchase.id,
+      itemId: r.item.id,
       price: r.price,
       listPrice: Number(r.item.unitPrice) || 0,
       discount: Number(r.item.discount) || 0,

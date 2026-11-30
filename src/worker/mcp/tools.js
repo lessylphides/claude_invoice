@@ -2,7 +2,7 @@
 // 숫자는 앱 원가 탭과 같은 계산(lib/cost.js)을 씀
 import { buildItemIndex } from '../../lib/itemIndex.js';
 import { menuCost, judgeMenu, currentMinMargin, bottleCost, judgeBottle, priceForTarget, priceForMargin, bottleRefs } from '../../lib/cost.js';
-import { netUnitPrice, UNCATEGORIZED, sanitizePurchase, purchaseTotal } from '../../lib/model.js';
+import { netUnitPrice, UNCATEGORIZED, sanitizePurchase, purchaseTotal, sanitizeMenu } from '../../lib/model.js';
 import { findDuplicate } from '../../lib/duplicate.js';
 import { canonicalName, findSimilar } from '../../lib/itemLinks.js';
 import { normKey } from '../../lib/format.js';
@@ -391,6 +391,35 @@ export function setMenuRecipe(data, { menu, ingredients, mode = 'replace' }) {
 }
 
 /**
+ * 메뉴 만들기 (이름·잔 판매가·보틀 판매가·분류, 재료는 선택: set_menu_recipe 와 같은 형식)
+ * 같은 이름(띄어쓰기·대소문자 무시) 메뉴가 있으면 막음. 되돌리면 그 메뉴를 지움(그 뒤에 안 바뀌었을 때만)
+ */
+export function createMenu(data, { name, price, bottle_price, category, ingredients }) {
+  const n = String(name ?? '').trim();
+  if (!n || n.length > 60 || /[\u0000-\u001f\u007f<>]/.test(n)) throw new LedgerError('bad_input', '메뉴 이름을 1~60자로 알려 주세요.');
+  const dup = data.menus.find((m) => normKey(m.name) === normKey(n));
+  if (dup) throw new LedgerError('exists', `"${dup.name}" 메뉴가 이미 있어요 (id ${dup.id}). 고치려면 set_menu_price·set_menu_recipe 를 쓰세요.`);
+  const c = String(category ?? '').trim();
+  const cat = !c || c === UNCATEGORIZED ? '' : c;
+  if (cat && !data.menuCategories.includes(cat)) throw new LedgerError('not_found', `"${c}" 분류가 없어요. 먼저 create_menu_category 로 만들거나 있는 분류 중에서: ${data.menuCategories.join(', ')}`);
+  const m = sanitizeMenu({ name: n, price: price == null ? 0 : money(price, '잔 판매가'), bottlePrice: bottle_price == null ? 0 : money(bottle_price, '보틀 판매가'), category: cat, ingredients: [] });
+  data.menus.push(m);
+  let recipe = null;
+  try {
+    if (Array.isArray(ingredients) && ingredients.length) recipe = setMenuRecipe(data, { menu: m.id, ingredients });
+  } catch (e) {
+    data.menus = data.menus.filter((x) => x.id !== m.id); // 재료가 틀리면 메뉴도 만들지 않음
+    throw e;
+  }
+  const index = buildItemIndex(data.purchases, data.itemLinks);
+  return {
+    changes: [change({ kind: 'menu_create', menuId: m.id, menuName: m.name, label: '메뉴 만들기', after: structuredClone(m) })],
+    menu: menuView(m, index, data),
+    ...(recipe ? { cost: recipe.cost_after } : { note: '재료가 없어서 원가는 아직 없어요. 사장님께 사용량을 받아 set_menu_recipe 로 넣으세요.' }),
+  };
+}
+
+/**
  * 되돌리기: 바꾼 뒤 그대로일 때만 (그 사이 사장님이 앱에서 또 바꿨으면 건드리지 않음)
  * @returns {{ok: boolean, message: string}}
  */
@@ -408,6 +437,13 @@ export function undoChange(data, ch) {
     if (data.menus.some((m) => m.category === ch.category)) return { ok: false, message: `"${ch.category}" 분류에 메뉴가 있어서 지우지 않았어요.` };
     data.menuCategories = data.menuCategories.filter((c) => c !== ch.category); // 그 사이 정한 최소 마진 기록은 남겨 둠
     return { ok: true, message: `"${ch.category}" 분류를 지웠어요.` };
+  }
+  if (ch.kind === 'menu_create') {
+    const m = data.menus.find((x) => x.id === ch.menuId);
+    if (!m) return { ok: true, message: `"${ch.menuName}" 메뉴는 이미 없어요.` };
+    if (JSON.stringify(m) !== JSON.stringify(ch.after)) return { ok: false, message: `"${ch.menuName}" 메뉴가 그 뒤에 고쳐져서 지우지 않았어요. 필요하면 앱에서 지워 주세요.` };
+    data.menus = data.menus.filter((x) => x.id !== ch.menuId);
+    return { ok: true, message: `"${ch.menuName}" 메뉴를 지웠어요.` };
   }
   if (ch.kind === 'menu_recipe') {
     const m = data.menus.find((x) => x.id === ch.menuId);

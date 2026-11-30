@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { makeProvider, MCP_URL } from '../../src/worker/mcp/provider.js';
 import { handleAuthorize } from '../../src/worker/mcp/authorize.js';
 import { handleAiChanges } from '../../src/worker/mcp/changes.js';
-import { overview, listMenus, operatingCosts, salesMenuLinks, fixPurchaseItem, searchPurchases, addPurchase, setMenuRecipe, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
+import { overview, listMenus, operatingCosts, salesMenuLinks, fixPurchaseItem, searchPurchases, addPurchase, setMenuRecipe, createMenu, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
 import { migrate } from '../../src/lib/model.js';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -241,7 +241,7 @@ describe('클로드 연결: 로그인부터 도구까지', () => {
     expect(init.body.result.instructions).toContain('코스트노트');
     const list = await rpc(tok, 'tools/list');
     const names = list.body.result.tools.map((t) => t.name);
-    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category', 'fix_purchase_item', 'add_purchase', 'set_menu_recipe']);
+    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category', 'fix_purchase_item', 'add_purchase', 'set_menu_recipe', 'create_menu']);
     expect(list.body.result.tools.find((t) => t.name === 'list_menus').annotations.readOnlyHint).toBe(true);
 
     const menus = await tool(tok, 'list_menus', { category: '위스키' });
@@ -446,5 +446,26 @@ describe('set_menu_recipe: 메뉴 재료·사용량 + 되돌리기', () => {
     expect(() => setMenuRecipe(d, { menu: '김렛', ingredients: [{ item: '봄베이 진', use: 45 }] })).toThrow(/매입 기록이 없어요/);
     expect(() => setMenuRecipe(d, { menu: '김렛', ingredients: [{ item: '고든진 750' }] })).toThrow(/사용량/);
     expect(() => setMenuRecipe(d, { menu: '김렛', ingredients: [{ item: '고든진 750', use: 45, unit: 'g' }] })).toThrow(/단위/);
+  });
+});
+
+describe('create_menu: 메뉴 만들기 (+재료) + 되돌리기', () => {
+  const d0 = () => migrate({
+    version: 8, categories: ['주류·음료', '기타'], menuCategories: ['맥주', '칵테일'],
+    menus: [{ id: 'x', name: '기네스 잔', price: 12000, ingredients: [] }],
+    purchases: [{ id: 'p', date: '2026-01-22', vendor: '서광', items: [{ id: 'a', name: '하이네켄 실버 8L(케그)', category: '주류·음료', qty: 1, unitPrice: 58300, amount: 58300, packSize: 8000, packUnit: 'ml' }] }],
+  });
+  it('이름·가격·분류·재료로 만들고, 되돌리면 지움', () => {
+    const d = d0();
+    const r = createMenu(d, { name: '하이네켄 생', price: 9000, category: '맥주', ingredients: [{ item: '하이네켄 실버 8L(케그)', use: 400 }] });
+    expect(r.menu).toMatchObject({ name: '하이네켄 생', category: '맥주' });
+    expect(r.cost).toBe(Math.round((58300 * 400) / 8000)); // 2,915
+    expect(() => createMenu(d, { name: '하이네켄  생' })).toThrow(/이미 있어요/);
+    expect(() => createMenu(d, { name: '김렛', category: '없는분류' })).toThrow(/분류가 없어요/);
+    expect(() => createMenu(d, { name: '김렛', ingredients: [{ item: '없는 진', use: 45 }] })).toThrow(/매입 기록이 없어요/);
+    expect(d.menus.map((m) => m.name)).toEqual(['기네스 잔', '하이네켄 생']); // 재료가 틀린 김렛은 안 만들어짐
+    expect(createMenu(d, { name: '김렛' }).note).toMatch(/재료가 없어서/);
+    expect(undoChange(d, r.changes[0]).ok).toBe(true);
+    expect(d.menus.map((m) => m.name)).toEqual(['기네스 잔', '김렛']);
   });
 });

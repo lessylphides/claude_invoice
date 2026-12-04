@@ -198,3 +198,24 @@ describe('묶음(박스) 매입', async () => {
     expect(normalizePoints([pts[1], pts[1]]).base).toBeNull();
   });
 });
+
+describe('백업 합치기 (예전 앱·다른 기기에서 넣은 매입 옮기기)', async () => {
+  const { mergeBackup, migrate } = await import('../../src/lib/model.js');
+  const { findDuplicate } = await import('../../src/lib/duplicate.js');
+  const it2 = (await import('vitest')).it;
+  it2('빠진 매입만 더하고, 같은 id·같은 날짜·거래처·합계는 건너뜀, 새 분류는 기타 앞에', () => {
+    const cur = migrate({ version: 8, categories: ['주류·음료', '기타'], purchases: [
+      { id: 'a', date: '2026-12-01', vendor: '서광컴퍼니', items: [{ name: '진', category: '주류·음료', qty: 1, unitPrice: 30000, amount: 30000 }] },
+    ] });
+    const bak = migrate({ purchases: [
+      { id: 'a', date: '2026-12-01', vendor: '서광컴퍼니', items: [{ name: '진', category: '주류·음료', qty: 1, unitPrice: 30000, amount: 30000 }] },
+      { id: 'x', date: '2026-12-01', vendor: '(주)서광컴퍼니', items: [{ name: '진', category: '주류·음료', qty: 1, unitPrice: 30000, amount: 30000 }] }, // 같은 영수증
+      { id: 'b', date: '2026-12-02', vendor: '코스트코', items: [{ name: '레몬', category: '과일', qty: 1, unitPrice: 9990, amount: 9990 }] },
+    ], categories: ['과일', '기타'] });
+    const r = mergeBackup(cur, bak, (list, p) => !!findDuplicate(list, p));
+    expect(r).toMatchObject({ added: 1, skipped: 2 });
+    expect(r.data.purchases.map((p) => p.id)).toEqual(['a', 'b']);
+    expect(r.data.categories).toEqual(['주류·음료', '과일', '기타']);
+    expect(mergeBackup(cur, migrate({ purchases: [] })).data).toBe(cur);
+  });
+});

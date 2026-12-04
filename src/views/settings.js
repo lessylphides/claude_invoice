@@ -151,9 +151,11 @@ export function openSettings() {
             <div class="set-card list">
               <button class="set-row" type="button" data-act="csv"><span class="set-ic" aria-hidden="true">📄</span><span class="grow">이번 달 CSV 내보내기<small>엑셀에서 열 수 있어요</small></span><span class="chev" aria-hidden="true">›</span></button>
               <button class="set-row" type="button" data-act="backup"><span class="set-ic" aria-hidden="true">💾</span><span class="grow">전체 백업 파일 저장<small class="backup-line">${backupLine()}</small></span><span class="chev" aria-hidden="true">›</span></button>
-              <button class="set-row" type="button" data-act="restore"><span class="set-ic" aria-hidden="true">📂</span><span class="grow">백업 파일 불러오기<small>지금 장부를 백업 파일 내용으로 바꿔요</small></span><span class="chev" aria-hidden="true">›</span></button>
+              <button class="set-row" type="button" data-act="merge"><span class="set-ic" aria-hidden="true">➕</span><span class="grow">백업 합치기<small>다른 기기·예전 앱의 백업에서 빠진 매입만 더해요 (지금 장부는 그대로)</small></span><span class="chev" aria-hidden="true">›</span></button>
+              <button class="set-row" type="button" data-act="restore"><span class="set-ic" aria-hidden="true">📂</span><span class="grow">백업 파일로 바꾸기<small>⚠ 지금 장부를 지우고 백업 파일 내용으로 바꿔요</small></span><span class="chev" aria-hidden="true">›</span></button>
             </div>
             <input type="file" accept="application/json,.json" hidden class="restore-file">
+            <input type="file" accept="application/json,.json" hidden class="merge-file">
             <p class="set-note storage-line">매입 ${num(store.purchases.length)}건 · 메뉴 ${num(store.menus.length)}개</p>
           </section>
 
@@ -228,11 +230,27 @@ export function openSettings() {
         if (!info || !body.isConnected) return;
         body.querySelector('.storage-line').textContent += ` · ${info.backend} ${mb(info.usage)} 사용${info.persisted ? ' · 보호됨' : ''}`;
       });
+      const mf = body.querySelector('.merge-file');
+      body.querySelector('[data-act=merge]').addEventListener('click', () => mf.click());
+      mf.addEventListener('change', async () => {
+        const f = mf.files[0];
+        if (!f) return;
+        try {
+          const { findDuplicate } = await import('../lib/duplicate.js');
+          const r = store.mergeData(await f.text(), (list, p) => !!findDuplicate(list, p));
+          alert(r.added ? `매입 ${num(r.added)}건을 더했어요.${r.skipped ? ` (이미 있는 ${num(r.skipped)}건은 건너뜀)` : ''}` : `더할 매입이 없어요. 백업의 ${num(r.skipped)}건이 모두 이미 장부에 있어요.`);
+          close();
+        } catch (err) {
+          alert(`합치기 실패: ${err instanceof SyntaxError ? '파일 형식이 올바르지 않습니다.' : err.message}`);
+        } finally {
+          mf.value = '';
+        }
+      });
       const rf = body.querySelector('.restore-file');
       body.querySelector('[data-act=restore]').addEventListener('click', () => rf.click());
       rf.addEventListener('change', async () => {
         const f = rf.files[0];
-        if (!f || !confirm('현재 데이터를 백업 파일 내용으로 바꿉니다. 계속할까요?')) return;
+        if (!f || !confirm('지금 장부를 지우고 백업 파일 내용으로 바꿉니다. 빠진 매입만 더하려면 [백업 합치기]를 쓰세요. 계속할까요?')) return;
         try {
           store.importData(await f.text());
           toast('불러왔습니다.');

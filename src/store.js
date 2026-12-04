@@ -2,7 +2,7 @@
 // 데이터 형식·계산 규칙은 lib/model.js, 품목 색인은 lib/itemIndex.js 에 있습니다.
 
 import { normKey, todayStr } from './lib/format.js';
-import { migrate, mergeLegacy, sanitizePurchase, sanitizeMenu, sanitizeCategories, parseTarget, parseMargin } from './lib/model.js';
+import { migrate, mergeLegacy, mergeBackup, sanitizePurchase, sanitizeMenu, sanitizeCategories, parseTarget, parseMargin } from './lib/model.js';
 import { currentMinMargin } from './lib/cost.js';
 import { buildItemIndex } from './lib/itemIndex.js';
 import { applyCategoryEdit } from './lib/menuCategories.js';
@@ -381,6 +381,17 @@ export const store = {
     rev++;
     persistNow();
     notify();
+  },
+  /** 백업 합치기: 빠진 매입만 더함 (지금 장부는 그대로) */
+  mergeData(json, isDup) {
+    const parsed = JSON.parse(json);
+    if (!parsed || !Array.isArray(parsed.purchases)) throw new Error('올바른 백업 파일이 아닙니다.');
+    const r = mergeBackup(data, migrate(parsed), isDup);
+    if (r.added) {
+      data = r.data;
+      commit();
+    }
+    return { added: r.added, skipped: r.skipped };
   },
   importData(json) {
     const parsed = JSON.parse(json);

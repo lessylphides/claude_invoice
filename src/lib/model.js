@@ -283,6 +283,26 @@ export function parseTarget(value) {
  * 예전 버전 앱 창(예: 백그라운드에 있던 홈 화면 앱)이 옮긴 뒤에도 예전 저장소에 써 둔 내역을 잃지 않기 위함.
  * @returns {{data: object, added: number}}
  */
+/**
+ * 백업 합치기: 지금 장부는 그대로 두고, 백업에만 있는 매입을 더함 (다른 기기·예전 앱에서 넣은 것 옮기기)
+ * 같은 id 이거나 같은 날짜·거래처·합계인 매입은 건너뜀. 백업의 매입 분류가 장부에 없으면 '기타' 앞에 더함
+ * @returns {{ data, added: number, skipped: number }}
+ */
+export function mergeBackup(current, backup, isDup = () => false) {
+  const have = new Set(current.purchases.map((p) => p.id));
+  const add = [];
+  let skipped = 0;
+  for (const p of backup.purchases) {
+    if (have.has(p.id) || isDup([...current.purchases, ...add], p)) skipped++;
+    else add.push(p);
+  }
+  const categories = [...current.categories];
+  for (const p of add)
+    for (const it of p.items)
+      if (it.category && !categories.includes(it.category)) categories.splice(Math.max(0, categories.indexOf('기타')), 0, it.category);
+  return { data: add.length ? { ...current, purchases: [...current.purchases, ...add], categories } : current, added: add.length, skipped };
+}
+
 export function mergeLegacy(current, legacy) {
   const have = new Set(current.purchases.map((p) => p.id));
   const haveMenu = new Set(current.menus.map((m) => m.id));

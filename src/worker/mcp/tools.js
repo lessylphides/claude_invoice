@@ -485,6 +485,45 @@ export function unlinkItem(data, { name }) {
   return { changes: [change({ kind: 'item_link', label: '묶음에서 빼기', itemName: n, names: [n, rep], before, after: structuredClone(data.itemLinks) })], removed: n, from: rep };
 }
 
+const PAY_IN = { 세금계산서: 'tax', tax: 'tax', 카드: 'card', card: 'card', 지출증빙: 'receipt', 현금영수증: 'receipt', receipt: 'receipt', 미지정: '', '': '' };
+const payText = (v) => `${PAY[v.payType] ?? '미지정'}${v.payType === 'tax' ? (v.taxIssued ? '(발행)' : '(미발행)') : ''}`;
+
+/**
+ * 매입의 결제 구분·세금계산서 발행 표시 바꾸기 (품목·금액은 그대로)
+ * - 한 건: date + vendor (같은 날 같은 거래처가 여러 건이면 total 로 좁힘)
+ * - 여러 건: vendor + from~to 기간의 그 거래처 매입 전부 (월말 한 장 발행 세금계산서)
+ */
+export function setPurchasePayment(data, { vendor, date, from, to, total, pay_type, tax_invoice_issued }) {
+  const v = normKey(vendor);
+  if (!v) throw new LedgerError('bad_input', '거래처(vendor)를 알려 주세요.');
+  const ymd = /^\d{4}-\d{2}-\d{2}$/;
+  if (date ? !ymd.test(date) : !(ymd.test(from || '') && ymd.test(to || '') && from <= to))
+    throw new LedgerError('bad_input', '날짜(date) 하나, 또는 기간(from·to, YYYY-MM-DD)을 알려 주세요.');
+  if (pay_type == null && tax_invoice_issued == null) throw new LedgerError('bad_input', '바꿀 결제 구분(pay_type)이나 세금계산서 발행(tax_invoice_issued)을 알려 주세요.');
+  const pt = pay_type == null ? null : PAY_IN[String(pay_type).trim()];
+  if (pay_type != null && pt == null) throw new LedgerError('bad_input', '결제 구분(pay_type)은 세금계산서·카드·지출증빙·미지정 중 하나예요.');
+  let hits = data.purchases.filter((p) => normKey(p.vendor).includes(v) && (date ? p.date === date : p.date >= from && p.date <= to));
+  if (total != null) hits = hits.filter((p) => Math.abs(purchaseTotal(p) - Number(total)) < 1);
+  if (!hits.length) throw new LedgerError('not_found', `${date || `${from}~${to}`} "${vendor}" 매입을 못 찾았어요. search_purchases 로 날짜·거래처·합계를 확인해 주세요.`);
+  if (date && hits.length > 1) throw new LedgerError('ambiguous', `${date} "${vendor}" 매입이 ${hits.length}건이에요 (합계 ${hits.map((p) => purchaseTotal(p)).join(', ')}원). total 로 좁혀 주세요.`);
+  if (hits.length > 60) throw new LedgerError('bad_input', `한 번에 60건까지예요 (${hits.length}건). 기간을 줄여 주세요.`);
+  const changes = [];
+  for (const p of hits) {
+    const before = { payType: p.payType, taxIssued: !!p.taxIssued };
+    const payType = pt ?? (tax_invoice_issued ? 'tax' : p.payType); // 발행됨으로 바꾸면 세금계산서로
+    const after = { payType, taxIssued: payType === 'tax' && (tax_invoice_issued ?? p.taxIssued) === true };
+    if (before.payType === after.payType && before.taxIssued === after.taxIssued) continue;
+    Object.assign(p, after);
+    changes.push(change({ kind: 'purchase_pay', purchaseId: p.id, date: p.date, vendor: p.vendor, total: purchaseTotal(p), label: '결제 구분', before: payText(before), after: payText(after), beforeVals: before, afterVals: after }));
+  }
+  return {
+    changes,
+    purchases: hits.map((p) => ({ date: p.date, vendor: p.vendor, total: purchaseTotal(p), payment: PAY[p.payType] ?? '미지정', tax_invoice_issued: p.payType === 'tax' ? p.taxIssued : null })),
+    sum: hits.reduce((t, p) => t + purchaseTotal(p), 0),
+    unchanged: hits.length - changes.length,
+  };
+}
+
 /**
  * 되돌리기: 바꾼 뒤 그대로일 때만 (그 사이 사장님이 앱에서 또 바꿨으면 건드리지 않음)
  * @returns {{ok: boolean, message: string}}
@@ -503,6 +542,13 @@ export function undoChange(data, ch) {
     if (data.menus.some((m) => m.category === ch.category)) return { ok: false, message: `"${ch.category}" 분류에 메뉴가 있어서 지우지 않았어요.` };
     data.menuCategories = data.menuCategories.filter((c) => c !== ch.category); // 그 사이 정한 최소 마진 기록은 남겨 둠
     return { ok: true, message: `"${ch.category}" 분류를 지웠어요.` };
+  }
+  if (ch.kind === 'purchase_pay') {
+    const p = data.purchases.find((x) => x.id === ch.purchaseId);
+    if (!p) return { ok: false, message: `${ch.date} ${ch.vendor} 매입이 지워져서 되돌릴 수 없어요.` };
+    if (p.payType !== ch.afterVals.payType || !!p.taxIssued !== ch.afterVals.taxIssued) return { ok: false, message: `${ch.date} ${ch.vendor} 결제 구분이 그 뒤에 다시 바뀌어서 되돌리지 않았어요.` };
+    Object.assign(p, ch.beforeVals);
+    return { ok: true, message: `${ch.date} ${ch.vendor} 결제 구분을 되돌렸어요.` };
   }
   if (ch.kind === 'item_link') {
     if (JSON.stringify(data.itemLinks) !== JSON.stringify(ch.after)) return { ok: false, message: `품목 묶음이 그 뒤에 또 바뀌어서 "${ch.itemName}" ${ch.label}를 되돌리지 않았어요. 앱 가격 추이에서 직접 고쳐 주세요.` };

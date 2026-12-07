@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { makeProvider, MCP_URL } from '../../src/worker/mcp/provider.js';
 import { handleAuthorize } from '../../src/worker/mcp/authorize.js';
 import { handleAiChanges } from '../../src/worker/mcp/changes.js';
-import { overview, listMenus, operatingCosts, salesMenuLinks, fixPurchaseItem, searchPurchases, addPurchase, setMenuRecipe, createMenu, linkItems, unlinkItem, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
+import { overview, listMenus, operatingCosts, salesMenuLinks, fixPurchaseItem, searchPurchases, addPurchase, setMenuRecipe, createMenu, linkItems, unlinkItem, setPurchasePayment, setMenuPrice, createCategory, moveMenu, undoChange, findMenu } from '../../src/worker/mcp/tools.js';
 import { migrate } from '../../src/lib/model.js';
 
 const UID = '11111111-2222-3333-4444-555555555555';
@@ -241,7 +241,7 @@ describe('클로드 연결: 로그인부터 도구까지', () => {
     expect(init.body.result.instructions).toContain('코스트노트');
     const list = await rpc(tok, 'tools/list');
     const names = list.body.result.tools.map((t) => t.name);
-    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category', 'fix_purchase_item', 'add_purchase', 'set_menu_recipe', 'create_menu', 'link_items', 'unlink_item']);
+    expect(names).toEqual(['get_cost_overview', 'get_operating_costs', 'get_sales_menu_links', 'list_menus', 'search_purchases', 'get_item_price_history', 'set_menu_price', 'set_menu_prices', 'create_menu_category', 'move_menu_to_category', 'fix_purchase_item', 'add_purchase', 'set_menu_recipe', 'create_menu', 'link_items', 'unlink_item', 'set_purchase_payment']);
     expect(list.body.result.tools.find((t) => t.name === 'list_menus').annotations.readOnlyHint).toBe(true);
 
     const menus = await tool(tok, 'list_menus', { category: '위스키' });
@@ -505,5 +505,38 @@ describe('link_items / unlink_item: 이름·용량이 다른 품목 묶기 → �
     expect(() => unlinkItem(d, { name: '바카디 라이트750(에프제이)' })).toThrow(/대표 이름/);
     unlinkItem(d, { name: '바카디슈페리에1L' });
     expect(cost(d)).toBe(1327);
+  });
+});
+
+describe('set_purchase_payment: 결제 구분·세금계산서 발행 표시 (한 건·기간)', () => {
+  const P = (id, date, vendor, amount, extra = {}) => ({ id, date, vendor, ...extra, items: [{ id: id + 'i', name: 'x', category: '주류·음료', qty: 1, unitPrice: amount, amount }] });
+  const d0 = () => migrate({ version: 8, categories: ['주류·음료', '기타'], menus: [], purchases: [
+    P('a', '2026-11-04', '서광컴퍼니', 715550, { payType: 'tax' }),
+    P('b', '2026-11-18', '서광컴퍼니', 171160),
+    P('c', '2026-11-25', '서광컴퍼니', 473880, { payType: 'tax', taxIssued: true }),
+    P('d', '2026-11-25', '서광컴퍼니', 100000, { payType: 'tax' }),
+    P('e', '2026-11-20', '코스트코', 50000, { payType: 'card' }),
+    P('f', '2026-12-01', '서광컴퍼니', 361020),
+  ] });
+  it('기간으로 그 거래처 매입을 모두 발행됨으로 (미지정은 세금계산서로), 합계로 확인, 되돌리기', () => {
+    const d = d0();
+    const r = setPurchasePayment(d, { vendor: '서광', from: '2026-11-01', to: '2026-11-30', tax_invoice_issued: true });
+    expect(r.purchases).toHaveLength(4);
+    expect(r.sum).toBe(715550 + 171160 + 473880 + 100000);
+    expect(r.changes).toHaveLength(3); // c 는 이미 발행
+    expect(d.purchases.find((p) => p.id === 'b')).toMatchObject({ payType: 'tax', taxIssued: true });
+    expect(d.purchases.find((p) => p.id === 'f').taxIssued).toBe(false); // 12월은 안 건드림
+    expect(d.purchases.find((p) => p.id === 'e').payType).toBe('card'); // 다른 거래처
+    expect(undoChange(d, r.changes[1]).ok).toBe(true);
+    expect(d.purchases.find((p) => p.id === 'b')).toMatchObject({ payType: '', taxIssued: false });
+  });
+  it('한 건: 같은 날 여러 건이면 total 로, 결제 구분만 바꾸기', () => {
+    const d = d0();
+    expect(() => setPurchasePayment(d, { vendor: '서광', date: '2026-11-25', tax_invoice_issued: true })).toThrow(/2건/);
+    const r = setPurchasePayment(d, { vendor: '서광', date: '2026-11-25', total: 100000, tax_invoice_issued: true });
+    expect(r.changes[0]).toMatchObject({ before: '세금계산서(미발행)', after: '세금계산서(발행)' });
+    setPurchasePayment(d, { vendor: '코스트코', date: '2026-11-20', pay_type: '지출증빙' });
+    expect(d.purchases.find((p) => p.id === 'e')).toMatchObject({ payType: 'receipt', taxIssued: false });
+    expect(() => setPurchasePayment(d, { vendor: '서광', date: '2026-11-04' })).toThrow(/바꿀/);
   });
 });

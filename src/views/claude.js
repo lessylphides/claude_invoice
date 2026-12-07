@@ -22,7 +22,9 @@ function changeLi(c) {
   const what =
     c.kind === 'category_create'
       ? `메뉴 분류 <b>${esc(c.category)}</b> 만들기`
-      : c.kind === 'item_link'
+      : c.kind === 'purchase_pay'
+        ? `매입 <b>${esc(c.vendor)}</b> <small>(${esc(c.date)} · ${num(c.total)}원)</small> ${esc(c.label)} ${esc(c.before)} → <b>${esc(c.after)}</b>`
+        : c.kind === 'item_link'
         ? `${esc(c.label)} <b>${esc(c.itemName)}</b>${c.names?.length ? ` <small>${esc(c.names.join(' · '))}</small>` : ''}`
         : c.kind === 'menu_create'
         ? `메뉴 만들기 <b>${esc(c.menuName)}</b>${c.after?.price ? ` <small>잔 ${num(c.after.price)}원</small>` : ''}`

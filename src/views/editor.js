@@ -2,7 +2,8 @@
 
 import { esc, num, shortDate, won, todayStr, uid, normKey } from '../lib/format.js';
 import { purchaseTotal, itemAmount } from '../lib/model.js';
-import { fillSpec } from '../lib/draft.js';
+import { fillSpec, isShippingLine } from '../lib/draft.js';
+import { OPEX_CATEGORY } from '../lib/ops.js';
 import { findSimilar, isSureSame } from '../lib/itemLinks.js';
 import { openSheet, toast } from '../ui/sheet.js';
 import { payChoiceHTML } from '../ui/payui.js';
@@ -186,6 +187,12 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
           if (e.target.dataset.f === 'category') it.category = e.target.value;
           // 품목명을 입력하면 같은 품목의 이전 용량 기록(없으면 이름의 700ML 등)으로 용량을 채움
           // (목록을 다시 그리지 않고 그 줄의 용량 칸만 바꿔서, 다음 칸으로 넘어갈 때 포커스가 끊기지 않게 함)
+          // 손으로 '배송비'를 적으면 분류를 광고·운영비로 (메뉴 재료 목록에 안 나오게)
+          if (e.target.dataset.f === 'name' && isShippingLine(it.name) && store.categories.includes(OPEX_CATEGORY) && it.category !== OPEX_CATEGORY) {
+            it.category = OPEX_CATEGORY;
+            const sel = e.target.closest('.item-edit')?.querySelector('[data-f=category]');
+            if (sel) sel.value = OPEX_CATEGORY;
+          }
           if (e.target.dataset.f === 'name' && !Number(it.packSize) && fillSpec(it, specOf)) {
             const row = e.target.closest('.item-edit');
             row.querySelector('[data-f=packSize]').value = it.packSize || '';

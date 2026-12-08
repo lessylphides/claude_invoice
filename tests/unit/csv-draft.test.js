@@ -111,3 +111,17 @@ describe('지출증빙(현금영수증) 결제 구분', () => {
     expect(draftFromOcr({ ...r, paymentHint: 'cash' }, '2026-11-28').draft.payType).toBe(''); // 증빙 없는 현금은 미지정
   });
 });
+
+describe('배송비 줄', () => {
+  it('배송비·택배비는 광고·운영비 분류로, 용량 없이 (메뉴 재료가 아님)', async () => {
+    const { isShippingLine } = await import('../../src/lib/draft.js');
+    const { draft } = draftFromOcr({ documentType: '영수증', date: '2026-12-08', vendor: '쿠팡', paymentHint: 'card', docNo: '', docTime: '', items: [
+      { name: '토닉워터 24개', category: '주류·음료', qty: 1, unit: '박스', unitPrice: 30000, discount: 0, amount: 30000, packSize: 24, packUnit: '병' },
+      { name: '배송비', category: '기타', qty: 1, unit: '', unitPrice: 3000, discount: 3000, amount: 0, packSize: 0, packUnit: '' },
+    ], total: 30000 }, '2026-12-08');
+    expect(draft.items[1]).toMatchObject({ name: '배송비', category: '광고·운영비', amount: 0, discount: 3000, packSize: 0 });
+    expect(draft.items[0].category).toBe('주류·음료');
+    expect(['택배비', '운임', '배달료', 'Shipping fee'].every(isShippingLine)).toBe(true);
+    expect(isShippingLine('배송 박스')).toBe(false);
+  });
+});

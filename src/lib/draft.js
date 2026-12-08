@@ -1,6 +1,10 @@
 // Claude 인식 결과(JSON) → 입력 화면 초안
 import { isYmd, num, uid } from './format.js';
 import { guessPack, isBulkOf } from './model.js';
+import { OPEX_CATEGORY } from './ops.js';
+
+/** 배송비·택배비·운임 줄: 재료가 아니라 운영비 (메뉴 재료 목록에 안 나오게) */
+export const isShippingLine = (name) => /배송비|배송료|택배비|택배료|운임|운송비|배달비|배달료|delivery|shipping/i.test(String(name || ''));
 
 /**
  * 용량 채우기: 같은 품목의 이전 매입 기록 → 이름에서 추정(700ML 등) 순.
@@ -50,6 +54,12 @@ export function draftFromOcr(r, fallbackDate, specOf = () => null) {
       packSize: Number(i.packSize) || 0,
       packUnit: Number(i.packSize) ? i.packUnit || '' : '',
     };
+    if (isShippingLine(it.name)) {
+      it.category = OPEX_CATEGORY;
+      it.packSize = 0;
+      it.packUnit = '';
+      return it;
+    }
     // 같은 품목을 전에 산 적이 있으면 그때 확인한 용량을 우선 (없으면 인식값, 그것도 없으면 이름에서 추정)
     const prev = specOf(it.name);
     const read = it.packSize ? { packSize: it.packSize, packUnit: it.packUnit } : guessPack(it.name);

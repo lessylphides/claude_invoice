@@ -37,6 +37,8 @@
     // off: 결제 숨김 | test: 시험 결제(구독자만 요금제 한도) | live: 실제 결제(무료 체험 20장·요금제 한도)
     "BILLING_MODE": "live",
     "OWNER_EMAILS": "hanguk.soek@me.com",
-    "SUPPORT_EMAIL": "help@costnote.co.kr"
+    "SUPPORT_EMAIL": "help@costnote.co.kr",
+    // 가족 가계부 앱의 가져오기 주소 (가계부로 보내기 링크: 이 주소?t=토큰). 비밀 값 HOUSEHOLD_SHARE_KEY 는 대시보드에서
+    "HOUSEHOLD_APP_URL": "https://household-ledger-bod.pages.dev/import"
   }
 }

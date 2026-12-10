@@ -46,6 +46,9 @@ export class BillingStore extends DurableObject {
     await this.ctx.storage.put(key, list);
     return list;
   }
+  async remove(key) {
+    await this.ctx.storage.delete(key);
+  }
   async keys(prefix, after = null) {
     const m = await this.ctx.storage.list({ prefix, ...(after ? { startAfter: after } : {}), limit: 500 });
     const keys = [...m.keys()];

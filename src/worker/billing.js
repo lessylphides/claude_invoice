@@ -46,6 +46,7 @@ export function db(env) {
       },
       put: (k, v) => stub.write(k, v),
       list: (prefix, after) => stub.keys(prefix, after),
+      del: (k) => stub.remove(k),
       legacy: env.BILLING ?? null,
     };
   }
@@ -53,6 +54,7 @@ export function db(env) {
     return {
       get: (k) => env.BILLING.get(k, 'json'),
       put: (k, v) => env.BILLING.put(k, JSON.stringify(v)),
+      del: (k) => env.BILLING.delete(k),
       async list(prefix, cursor) {
         const p = await env.BILLING.list({ prefix, cursor: cursor ?? undefined });
         return { keys: p.keys.map((x) => x.name), next: p.list_complete ? null : p.cursor };

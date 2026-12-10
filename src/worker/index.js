@@ -13,6 +13,7 @@ import { withLandingRef, handleRef, handleRefOpen } from './ref.js';
 import { handleSupport } from './support.js';
 import { handleNotices } from './notices.js';
 import { runNudges } from './nudge.js';
+import { handleHouseholdShare, cleanHouseholdShares } from './householdShare.js';
 import { withBanner } from './inappBanner.js';
 export { BillingStore } from './billingStore.js';
 
@@ -54,6 +55,7 @@ const app = {
     if (url.pathname === '/api/ref/open') return handleRefOpen(request, env);
     if (url.pathname === '/api/support') return handleSupport(request, env);
     if (url.pathname === '/api/notices' || url.pathname === '/api/admin/notices') return handleNotices(request, env);
+    if (url.pathname === '/api/share/household') return handleHouseholdShare(request, env);
     if (url.pathname === '/api/ocr') return handleOcr(request, env);
     if (url.pathname === '/api/ocr/feedback') return handleOcrFeedback(request, env);
     if (url.pathname.startsWith('/api/admin')) return handleAdmin(request, env);
@@ -85,7 +87,10 @@ export default {
         .catch((e) => console.error('[backup] failed', String(e)))
         .then(() => runNudges(env))
         .then((r) => console.log('[nudge]', JSON.stringify(r)))
-        .catch((e) => console.error('[nudge] failed', String(e))),
+        .catch((e) => console.error('[nudge] failed', String(e)))
+        .then(() => cleanHouseholdShares(env))
+        .then((r) => console.log('[hshare] cleaned', JSON.stringify(r)))
+        .catch((e) => console.error('[hshare] clean failed', String(e))),
     );
   },
 };

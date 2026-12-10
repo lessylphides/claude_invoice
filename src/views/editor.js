@@ -11,6 +11,8 @@ import { unitSelectHTML } from '../ui/units.js';
 import { store } from '../store.js';
 import { notifyCostImpact } from './costImpact.js';
 import { findDuplicate } from '../lib/duplicate.js';
+import { buildHouseholdShare, personalDiscountShare, adjustStoreDiscounts } from '../lib/householdShare.js';
+import { auth } from '../auth.js';
 
 const specOf = (name) => store.index.spec(name);
 
@@ -25,6 +27,8 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
     date: todayStr(), vendor: '', payType: '', taxIssued: false, memo: '', items: [], ...draft,
   });
   if (!p.items.length) p.items.push(blankItem());
+  const personal = []; // '개인'으로 뺀 품목: 매장 장부에는 안 들어가고, 가계부로 보낼 수 있음
+  let sentPersonal = 0; // 가계부로 보낸 개인 품목 수 (보낸 뒤 또 빼면 다시 보내야 함)
   p.items.forEach((i) => (i.id ||= uid()));
   const pdfFiles = imageFiles.filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
   const pdfUrls = pdfFiles.map((f) => URL.createObjectURL(f));
@@ -89,6 +93,7 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
             <div class="row-nums item-head" aria-hidden="true"><span>분류</span><span>수량</span><span>단위</span><span>단가</span><span>금액</span></div>
             <div class="items"></div>
             <button type="button" class="btn ghost add-item">+ 품목 추가</button>
+            <section class="personal-box" hidden aria-live="polite"></section>
             <label>메모<input name="memo" value="${esc(p.memo)}" placeholder="선택"></label>
             <div class="total-bar"><span>합계</span><strong class="sum"></strong></div>
             <div class="actions">
@@ -109,6 +114,7 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
             <div class="item-edit" data-idx="${idx}">
               <div class="row-name">
                 <input data-f="name" placeholder="품목명" value="${esc(it.name)}" aria-label="품목명">
+                <button type="button" class="link personal-out" aria-label="${esc(it.name || '품목')} 개인 사용으로 빼기">개인</button>
                 <button type="button" class="icon-btn del" aria-label="품목 삭제">✕</button>
               </div>
               <div class="row-nums">
@@ -206,6 +212,14 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
           if (!row) return;
           const idx = +row.dataset.idx;
           const it = p.items[idx];
+          if (e.target.closest('.personal-out')) {
+            if (!String(it.name || '').trim() && !Number(it.amount)) return;
+            personal.push(p.items.splice(idx, 1)[0]);
+            if (!p.items.length) p.items.push(blankItem());
+            drawItems();
+            drawPersonal();
+            return;
+          }
           if (e.target.closest('.del')) {
             p.items.splice(idx, 1);
             if (!p.items.length) p.items.push(blankItem());
@@ -241,6 +255,68 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
           paySlot.querySelector(`[data-pay="${kind}"]`)?.focus();
         });
 
+        // 개인 사용 품목: 목록·되돌리기·가계부로 보내기
+        const personalEl = body.querySelector('.personal-box');
+        const drawPersonal = () => {
+          personalEl.hidden = !personal.length;
+          if (!personal.length) return (personalEl.innerHTML = '');
+          const sum = personal.reduce((t, i) => t + (Number(i.amount) || 0), 0);
+          personalEl.innerHTML = `<h3 class="sub">개인 사용 <small>${personal.length}개 · ${won(sum)} · 매장 장부·원가에 안 들어가요</small></h3>
+            <ul class="personal-list">${personal
+              .map((i, k) => `<li><span class="grow">${esc(i.name || '(이름 없음)')}<small>${num(i.qty)}${esc(i.unit || '')} · ${won(i.amount)}</small></span><button type="button" class="link" data-back="${k}">매장으로 되돌리기</button></li>`)
+              .join('')}</ul>
+            <button type="button" class="btn primary hh-send">📤 가계부로 보내기${sentPersonal === personal.length ? ' (보냄 · 다시 보내기)' : ''}</button>
+            <p class="muted small">링크를 카톡 등으로 보내면 가족 가계부 앱에 날짜·가게·품목·금액이 채워져요. 링크는 7일 동안 열려요. 영수증 전체 할인은 금액 비율로 나눠 개인 몫만 보내요. 사진은 보내지 않아요.</p>`;
+        };
+        personalEl.addEventListener('click', async (e) => {
+          const back = e.target.closest('[data-back]');
+          if (back) {
+            const [it] = personal.splice(+back.dataset.back, 1);
+            if (p.items.length === 1 && !String(p.items[0].name || '').trim() && !Number(p.items[0].amount)) p.items = [];
+            p.items.push(it);
+            drawItems();
+            drawPersonal();
+            return;
+          }
+          const btn = e.target.closest('.hh-send');
+          if (!btn) return;
+          const share = buildHouseholdShare(
+            { ...p, date: form.elements.date.value, vendor: form.elements.vendor.value.trim() },
+            p.items.filter((i) => String(i.name || '').trim() || Number(i.amount)),
+            personal,
+          );
+          if (!share.items.length) return toast('보낼 개인 품목이 없어요.');
+          btn.disabled = true;
+          try {
+            const token = await auth.accessToken();
+            if (!token) throw new Error('로그인이 필요해요.');
+            const res = await fetch('./api/share/household', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ share }) });
+            const j = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(j?.error?.message || '잠시 후 다시 시도해 주세요.');
+            if (!j.url) throw new Error('가계부 앱 주소가 아직 설정되지 않았어요.');
+            const text = `${share.store_name} ${share.spent_on} 개인 사용 ${share.items.length}개 ${num(share.total_amount)}원 — 가계부에 넣기`;
+            let shared = false;
+            if (navigator.share) {
+              try {
+                await navigator.share({ title: '가계부로 보내기', text, url: j.url });
+                shared = true;
+              } catch (err) {
+                if (err?.name === 'AbortError') return; // 공유 창을 닫음
+              }
+            }
+            if (!shared) {
+              await navigator.clipboard.writeText(`${text}\n${j.url}`);
+              toast('링크를 복사했어요. 카톡 등에 붙여 넣어 보내세요.');
+            }
+            sentPersonal = personal.length;
+            drawPersonal();
+          } catch (err) {
+            toast(err.message || '보내지 못했어요.');
+          } finally {
+            btn.disabled = false;
+          }
+        });
+
         body.querySelector('.cancel').addEventListener('click', close);
         form.addEventListener('submit', (e) => {
           e.preventDefault();
@@ -251,6 +327,9 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
           if (!p.vendor) return toast('거래처를 입력해 주세요.');
           p.items = p.items.filter((i) => String(i.name || '').trim() || Number(i.amount));
           if (!p.items.length) return toast('품목을 하나 이상 입력해 주세요.');
+          if (personal.length && sentPersonal !== personal.length && !confirm('개인 사용 품목을 아직 가계부로 보내지 않았어요. 그냥 저장할까요? (개인 품목은 매장 장부에 들어가지 않아요)')) return;
+          // 영수증 전체 할인은 개인 몫을 빼고 매장 몫만 장부에
+          if (personal.length) p.items = adjustStoreDiscounts(p.items, personalDiscountShare(p.items, personal));
           // 저장 직전에도 한 번 더 (날짜·거래처·금액을 고쳤을 수 있음)
           const twin = findDuplicate(store.purchases, p);
           if (twin && !confirm(`이미 등록된 영수증 같아요.\n${shortDate(twin.date)} ${twin.vendor} ${num(purchaseTotal(twin))}원\n\n같은 날 실제로 한 번 더 산 거라면 [확인]을 눌러 저장하세요.`)) return;

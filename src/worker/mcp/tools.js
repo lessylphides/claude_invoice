@@ -7,6 +7,7 @@ import { findDuplicate } from '../../lib/duplicate.js';
 import { canonicalName, findSimilar, linkInto, unlink, groupKey } from '../../lib/itemLinks.js';
 import { normKey } from '../../lib/format.js';
 import { vendorDefaultPay } from '../../lib/vendorPay.js';
+import { nameMatches } from '../../lib/reading.js';
 import { LedgerError } from './ledger.js';
 import { opsSummary, investMonthly, investPlanned, averageCostRate, breakEven, INVEST_CATEGORIES, OPEX_CATEGORY } from '../../lib/ops.js';
 
@@ -105,15 +106,16 @@ export function listMenus(data, { category, name } = {}) {
 const totalOf = (p) => p.items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
 
 /** 매입 기록 찾기 (최근 순): 품목·거래처 이름 일부, 기간 */
-export function searchPurchases(data, { query, vendor, from, to, limit = 30 } = {}) {
+export function searchPurchases(data, { query, vendor, from, to, limit = 30 } = {}, readings = {}) {
+  // 한글 발음으로도 찾음: 영어 이름에 붙여 둔 한글 발음(readings)과 비슷한 한글 철자 (lib/reading.js)
   const q = query ? normKey(query) : '';
   const v = vendor ? normKey(vendor) : '';
   const rows = [];
   for (const p of [...data.purchases].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)) {
     if (from && p.date < from) continue;
     if (to && p.date > to) continue;
-    if (v && !normKey(p.vendor).includes(v)) continue;
-    const items = q ? p.items.filter((i) => normKey(i.name).includes(q)) : p.items;
+    if (v && !nameMatches(p.vendor, vendor, readings)) continue;
+    const items = q ? p.items.filter((i) => nameMatches(i.name, query, readings)) : p.items;
     if (q && !items.length) continue;
     rows.push({
       date: p.date,

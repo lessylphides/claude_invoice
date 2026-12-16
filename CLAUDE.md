@@ -10,13 +10,14 @@
 ## 2. 구조
 - **앱(PWA)**: Vite + 순수 JS. `index.html`, `src/main.js`
   - 화면: `src/views/*` (매입 탭 `purchase.js`, 날짜 `day.js`, 영수증 입력·수정 `editor.js`, 원가 탭 `cost.js`, 설정 `settings.js`, 가격 추이 `trend.js`, 품목 찾기 `itemFind.js` 등)
-  - 계산·규칙(순수 함수, 단위 테스트): `src/lib/*` (데이터 형식·버전 `model.js` DATA_VERSION 8, 원가 `cost.js`, 품목 묶기 `itemLinks.js`·`itemIndex.js`, 인식 요청 `ocrRequest.js`, 인식 결과→초안 `draft.js`, 가계부 공유 `householdShare.js`, 운영비 계산 `ops.js` — 화면은 삭제됐지만 커넥터가 씀)
+  - 계산·규칙(순수 함수, 단위 테스트): `src/lib/*` (데이터 형식·버전 `model.js` DATA_VERSION 8, 원가 `cost.js`, 품목 묶기 `itemLinks.js`·`itemIndex.js`, 인식 요청 `ocrRequest.js`, 인식 결과→초안 `draft.js`, 가계부 공유 `householdShare.js`, 거래처 기본 결제 구분 `vendorPay.js`, 한글 발음 비교 `reading.js`, 운영비 계산 `ops.js` — 화면은 삭제됐지만 커넥터가 씀)
   - 저장: `src/store.js` (IndexedDB + Supabase 동기화 `src/sync.js`), 오프라인 캐시 `public/sw.js` (캐시 이름 `maeip-v2`)
   - 버전: `src/version.js` (지금 1.17.0). 올리면 `tests/e2e/notices.spec.js`의 '버전 x · 날짜' 문구도 같이 고침
 - **서버**: Cloudflare Worker `costnote` (`src/worker/index.js`, 설정 `wrangler.jsonc`)
   - 저장소: Durable Object `BillingStore` (`db(env)`: get/put/list/del), KV `BILLING`(옛것·백업), `OAUTH_KV`
   - 기능: 영수증 인식 `/api/ocr`(Claude API), 구독 결제(토스) `billing.js`, 운영자 통계 `stats.js`, 공지·문의·레벨·유입 추적, 매일 cron(정기결제·백업·안내 메일·가계부 링크 청소)
   - **클로드 커넥터(MCP)** `src/worker/mcp/` — `/mcp`, OAuth. 도구: 읽기 6개(get_cost_overview, list_menus, search_purchases, get_item_price_history, get_operating_costs, get_sales_menu_links) + 쓰기 11개(set_menu_price(s), create_menu_category, move_menu_to_category, fix_purchase_item, add_purchase, set_menu_recipe, create_menu, link_items, unlink_item, set_purchase_payment). 쓰기는 모두 '클로드가 바꾼 기록'(앱 설정)에서 되돌리기 가능 — 새 쓰기 도구도 `undoChange`(tools.js)와 `src/views/claude.js` 표시를 같이 만들 것
+  - 한글 발음 붙이기: `src/worker/readings.js` — POST `/api/readings`(로그인) 영어 품목·거래처 이름 → 한글 발음(Claude Haiku), 계정별 보관(저장소 열쇠 `readings:<계정>`). 앱은 이 기기에 받아 둠(`src/readings.js`, localStorage `costnote.readings`), 커넥터 search_purchases 도 같은 보관함을 읽음. 장부 형식·동기화와 무관
   - 가계부로 보내기: `src/worker/householdShare.js` — POST `/api/share/household`(로그인), GET `/api/share/household?t=<토큰>`(서버끼리, 비밀 헤더 `X-Costnote-Share-Key`, 404 not_found / 410 expired)
 - **로그인·장부 DB**: Supabase (6자리 코드 메일 로그인). 메일 발송 Resend.
 - 소개 페이지: `landing/`
@@ -24,7 +25,7 @@
 ## 3. 작업 브랜치·배포
 - 브랜치: **`claude/calendar-purchase-tracker-app-6d231h`** (여기에 커밋·푸시, PR 은 사장님이 요청할 때만)
 - 푸시: `git push -u origin claude/calendar-purchase-tracker-app-6d231h`
-- 테스트: `npx vitest run` (단위 295) → `npm run build` → `npx playwright test --trace off` (화면 152). 둘 다 통과한 뒤 배포
+- 테스트: `npx vitest run` (단위 305) → `npm run build` → `npx playwright test --trace off` (화면 155). 둘 다 통과한 뒤 배포
 - 배포: `CLOUDFLARE_API_TOKEN=proxy-injected WRANGLER_SEND_METRICS=false npm run deploy` (빌드 + 워커 묶기 + wrangler deploy). 배포하면 바로 실서비스에 반영됨
 - 커밋 메시지 끝: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` 와 세션 링크 줄 (모델 이름은 커밋·코드에 쓰지 않음)
 - 화면 녹화·스크린샷용 임시 스펙은 `tests/e2e/zz-*.spec.js`로 만들고 실행 후 지움
@@ -39,6 +40,7 @@
 - 구독 결제(토스), 무료 체험 20회, 레벨·선물, 공지, 문의하기, 운영자 화면(가입자·구독·AI 비용·유입 ref)
 - **영수증 '개인' 품목 → 가계부로 보내기** (1.16.0): 개인 품목은 매장 장부·원가에 안 들어감, 영수증 전체 할인은 금액 비율로 나눔, 7일 링크 `https://household-ledger-bod.pages.dev/import?t=<32자 토큰>`
 - **거래처 기본 결제 구분** (1.17.0, `src/lib/vendorPay.js`): 그 거래처의 가장 최근 매입이 세금계산서면 새 매입(인식·직접 입력·커넥터 add_purchase 에서 pay_type 생략)에 세금계산서·미발행을 미리 체크. 카드·지출증빙으로 읽힌 영수증, 증빙 없는 현금, 기존 매입 수정은 건드리지 않음
+- **한글 발음으로 찾기** (1.17.0): 영어 이름을 한글 발음으로 검색(품목 찾기·재료 고르기·커넥터 검색). 떼르=테르=뗴르처럼 비슷한 철자도, 자음 3개 이상이 같으면 모음이 달라도(트레 드 수드) 맞음. 영수증에서 거래처가 한글로 읽혀도 같은 거래처로 보고 세금계산서 미리 체크
 - 정리·삭제한 것: 원가 탭 운영비 화면, 월 매출·판매 파일(페이히어·네이버) 불러오기 — **다이브 통합 에이전시**(사장님 PC의 다른 세션)가 맡음. 판매 파일 해석 코드는 커밋 `d7aff97`에 남아 있음
 - 오프라인 캐시가 옛 첫 화면을 띄우던 문제 수정(1.15.1)
 

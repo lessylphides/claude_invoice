@@ -14,6 +14,7 @@ import { handleSupport } from './support.js';
 import { handleNotices } from './notices.js';
 import { runNudges } from './nudge.js';
 import { handleHouseholdShare, cleanHouseholdShares } from './householdShare.js';
+import { handleReadings } from './readings.js';
 import { withBanner } from './inappBanner.js';
 export { BillingStore } from './billingStore.js';
 
@@ -56,6 +57,7 @@ const app = {
     if (url.pathname === '/api/support') return handleSupport(request, env);
     if (url.pathname === '/api/notices' || url.pathname === '/api/admin/notices') return handleNotices(request, env);
     if (url.pathname === '/api/share/household') return handleHouseholdShare(request, env);
+    if (url.pathname === '/api/readings') return handleReadings(request, env);
     if (url.pathname === '/api/ocr') return handleOcr(request, env);
     if (url.pathname === '/api/ocr/feedback') return handleOcrFeedback(request, env);
     if (url.pathname.startsWith('/api/admin')) return handleAdmin(request, env);

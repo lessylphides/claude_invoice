@@ -7,6 +7,7 @@ import * as z from 'zod';
 import { readLedger, updateLedger, LedgerError } from './ledger.js';
 import { overview, listMenus, searchPurchases, itemHistory, operatingCosts, salesMenuLinks, fixPurchaseItem, addPurchase, setMenuRecipe, createMenu, linkItems, unlinkItem, setPurchasePayment, setMenuPrice, setMenuPrices, createCategory, moveMenu } from './tools.js';
 import { logChanges } from './changes.js';
+import { getReadings } from '../readings.js';
 
 const INSTRUCTIONS = `코스트노트는 한국 음식점·카페·바 사장님의 매입 장부와 메뉴 원가율 앱입니다.
 - 숫자는 장부에서 직접 읽으세요 (get_cost_overview, list_menus, search_purchases, get_item_price_history, get_operating_costs, get_sales_menu_links). 원가는 메뉴에 연결된 매입 품목의 가장 최근 매입 단가로 계산되며, 금액 단위는 원입니다.
@@ -98,15 +99,20 @@ export function buildServer(env, uid, fetchImpl = fetch) {
       title: '매입 기록 찾기',
       description: '영수증 매입 기록을 최근 순으로 찾습니다. 품목 이름 일부, 거래처 이름 일부, 기간(YYYY-MM-DD)으로 거를 수 있어요. 결과의 same_item_as 는 같은 품목으로 묶인 대표 이름(띄어쓰기만 다른 이름은 앱에서 원래 같은 품목), doc_no·doc_time 은 영수증 인식으로 읽은 승인번호·전표번호와 결제 시각이에요(같은 번호면 같은 영수증, 손으로 넣었거나 2026-11-29 이전 기록은 null). 영수증 사진은 저장하지 않아요.',
       inputSchema: {
-        query: z.string().optional().describe('품목 이름 일부 (예: 아부나흐)'),
-        vendor: z.string().optional().describe('거래처 이름 일부'),
+        query: z.string().optional().describe('품목 이름 일부 (예: 아부나흐). 영어 이름은 한글 발음으로도 찾아요 (예: 몽루이 → Montlouis-sur-Loire)'),
+        vendor: z.string().optional().describe('거래처 이름 일부 (영어 상호는 한글 발음으로도)'),
         from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('시작 날짜 YYYY-MM-DD'),
         to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('끝 날짜 YYYY-MM-DD'),
         limit: z.number().int().min(1).max(100).optional().describe('최대 건수 (기본 30)'),
       },
       annotations: READ,
     },
-    (args) => read((d) => searchPurchases(d, args)),
+    (args) =>
+      run(async () => {
+        // 영어 이름에 붙여 둔 한글 발음도 같이 봄 (못 읽어도 검색은 그대로)
+        const [{ data }, readings] = await Promise.all([readLedger(env, uid, fetchImpl), getReadings(env, uid).catch(() => ({}))]);
+        return text(searchPurchases(data, args, readings));
+      }),
   );
 
   server.registerTool(

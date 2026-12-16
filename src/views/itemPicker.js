@@ -1,6 +1,8 @@
 // 매입 품목 고르기: 매입된 품목을 분류별로 보여주고 하나를 고르게 함 (원가 재료, 같은 품목 묶기에서 사용)
 import { esc, normKey, num, shortDate } from '../lib/format.js';
 import { openSheet } from '../ui/sheet.js';
+import { nameMatches } from '../lib/reading.js';
+import { readings } from '../readings.js';
 import { store } from '../store.js';
 
 /**
@@ -28,7 +30,7 @@ export function pickItem(opts = {}) {
         const list = body.querySelector('.pick-list');
         const drawList = () => {
           const k = normKey(q);
-          const hit = items.filter((i) => !k || normKey(i.name).includes(k));
+          const hit = items.filter((i) => !k || nameMatches(i.name, q, readings.map)); // 영어 이름은 한글 발음으로도
           list.innerHTML = hit.length
             ? cats
                 .map((c) => {

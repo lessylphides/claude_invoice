@@ -31,14 +31,15 @@ export function costUsd(model, usage = {}) {
 
 /** 통계 한 건을 더함 (Durable Object 안에서 순서대로 처리되어 동시에 와도 빠지지 않음) */
 export function applyOcrStat(day, month, s) {
-  day.count += s.ok ? 1 : 0;
-  day.failed += s.ok ? 0 : 1;
+  // aux: 영수증 인식이 아닌 AI 호출(한글 발음 붙이기) — 비용만 더하고 인식 횟수·사용자별 횟수에는 넣지 않음
+  day.count += s.ok && !s.aux ? 1 : 0;
+  day.failed += s.ok || s.aux ? 0 : 1;
   day.input += s.input;
   day.output += s.output;
   day.cost += s.cost;
   day.models[s.model] = (day.models[s.model] || 0) + 1;
-  if (s.ok) month.users[s.uid] = (month.users[s.uid] || 0) + 1;
-  month.count += s.ok ? 1 : 0;
+  if (s.ok && !s.aux) month.users[s.uid] = (month.users[s.uid] || 0) + 1;
+  month.count += s.ok && !s.aux ? 1 : 0;
   month.cost += s.cost;
 }
 export const emptyDay = () => ({ count: 0, failed: 0, input: 0, output: 0, cost: 0, models: {} });
@@ -48,13 +49,14 @@ export const emptyMonth = () => ({ count: 0, cost: 0, users: {} });
  * 인식 한 번(성공이든 실패든 Claude 를 부른 경우)을 기록. 실패해도 인식 결과에는 영향 없음
  * @param {{uid: string, model: string, usage: object, ok: boolean, now?: number}} s
  */
-export async function recordOcrStat(env, { uid, model, usage, ok, now = Date.now() }) {
+export async function recordOcrStat(env, { uid, model, usage, ok, now = Date.now(), kind = 'ocr' }) {
   const d = db(env);
   if (!d) return;
   const date = kstDate(now);
   const stat = {
     uid,
-    model: model || 'unknown',
+    model: kind === 'ocr' ? model || 'unknown' : `${model || 'unknown'} (발음)`,
+    ...(kind === 'ocr' ? {} : { aux: true }),
     ok,
     input: (usage?.input_tokens ?? 0) + (usage?.cache_creation_input_tokens ?? 0) + (usage?.cache_read_input_tokens ?? 0),
     output: usage?.output_tokens ?? 0,

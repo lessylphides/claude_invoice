@@ -90,7 +90,7 @@ export function validateOcrInput(body) {
 export function buildOcrRequest({ images, pdf = null, pages = 1, categories, knownVendors = [] }, { model, today = kstToday() }) {
   const prompt = `오늘 날짜: ${today} (연도가 생략된 문서는 오늘 기준 가장 가까운 과거 날짜로 판단)
 분류 목록: ${categories.join(', ')}
-${knownVendors.length ? `기존 거래처(같은 곳이면 이 표기를 그대로 사용): ${knownVendors.join(', ')}` : ''}
+${knownVendors.length ? `기존 거래처(같은 곳이면 이 표기를 그대로 사용. 문서에는 한글로, 목록에는 영어로 적혀 있어도 발음이 같으면 같은 곳): ${knownVendors.join(', ')}` : ''}
 ${
     pdf
       ? `위 PDF(${pages}쪽)는 영수증·거래명세서·세금계산서 한 건입니다. 여러 쪽이면 한 문서가 이어진 것이니 하나로 이어서 한 건의 매입 내역으로 추출하세요.`

@@ -12,6 +12,7 @@ import { store } from '../store.js';
 import { notifyCostImpact } from './costImpact.js';
 import { findDuplicate } from '../lib/duplicate.js';
 import { vendorDefaultPay } from '../lib/vendorPay.js';
+import { readings, scheduleReadings } from '../readings.js';
 import { buildHouseholdShare, personalDiscountShare, adjustStoreDiscounts } from '../lib/householdShare.js';
 import { auth } from '../auth.js';
 
@@ -253,7 +254,7 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
             (payAuto ? '<p class="muted small pay-auto">이 거래처는 지난번에 세금계산서여서 미리 체크했어요. 아니면 풀어 주세요.</p>' : ''));
         const autoPay = () => {
           if (isEdit || payTouched || draft.noPayDefault || (p.payType && !payAuto)) return;
-          p.payType = vendorDefaultPay(store.purchases, form.elements.vendor.value);
+          p.payType = vendorDefaultPay(store.purchases, form.elements.vendor.value, readings.map);
           p.taxIssued = false;
           payAuto = !!p.payType;
         };
@@ -362,6 +363,7 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
           // 이름을 고친 품목은 '옛 이름과 같은 품목인가요?'로 묻지 않음 (고친 이름을 옛 이름 아래로 묶지 않게)
           suggestions = similarSuggestions(p.items).filter((s) => !renames.some((r) => normKey(r.to) === normKey(s.name)));
           saved = store.upsert(p);
+          scheduleReadings(); // 새 영어 이름이 있으면 한글 발음 받아 두기
           toast('저장했습니다.');
           close();
         });

@@ -17,6 +17,7 @@ import { preventZoom } from './ui/noZoom.js';
 import { initInstall, onInstallChange } from './ui/install.js';
 import { loadNotices, noticeState } from './lib/notices.js';
 import { openNotices } from './views/notices.js';
+import { scheduleReadings } from './readings.js';
 
 captureRef(); // 광고 링크로 들어온 경우 가입 경로 꼬리표 기억
 preventZoom();
@@ -73,6 +74,7 @@ function syncWithAuth() {
     scheduleClaim(8000);
     auth.accessToken().then((t) => reportRef(auth.user, t)).catch(() => {});
     checkNotices(); // 밀린 레벨업 선물이 있으면 받기 (장부가 서버에 올라간 뒤)
+    scheduleReadings(); // 영어 품목·거래처 이름의 한글 발음 받아 두기 (한글로 찾기)
   }
   else sync.stop();
 }

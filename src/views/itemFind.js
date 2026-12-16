@@ -3,19 +3,25 @@ import { esc, num, normKey, shortDate } from '../lib/format.js';
 import { openSheet } from '../ui/sheet.js';
 import { store } from '../store.js';
 import { openEditor } from './editor.js';
+import { nameMatches } from '../lib/reading.js';
+import { readings } from '../readings.js';
 
 const MAX = 60;
 
-/** 이름 일부(띄어쓰기 무시) 또는 같은 품목으로 묶인 이름으로 찾기. 최근 순 */
-export function findItemLines(purchases, q, keyOf = (n) => normKey(n)) {
-  const k = normKey(q);
-  if (!k) return [];
+/** 이름 일부(띄어쓰기 무시)·한글 발음(영어 이름)·같은 품목으로 묶인 이름으로 찾기. 최근 순 */
+export function findItemLines(purchases, q, keyOf = (n) => normKey(n), readingMap = {}) {
+  if (!normKey(q)) return [];
+  const memo = new Map();
+  const hit = (name) => {
+    if (!memo.has(name)) memo.set(name, nameMatches(name, q, readingMap));
+    return memo.get(name);
+  };
   // 이름이 맞는 품목의 묶음까지 같이 (바카디 → 바카디슈페리에1L 도)
   const groups = new Set();
-  for (const p of purchases) for (const it of p.items) if (normKey(it.name).includes(k)) groups.add(keyOf(it.name));
+  for (const p of purchases) for (const it of p.items) if (hit(it.name)) groups.add(keyOf(it.name));
   const out = [];
   for (const p of purchases)
-    for (const it of p.items) if (normKey(it.name).includes(k) || groups.has(keyOf(it.name))) out.push({ p, it });
+    for (const it of p.items) if (hit(it.name) || groups.has(keyOf(it.name))) out.push({ p, it });
   return out.sort((a, b) => b.p.date.localeCompare(a.p.date) || (b.p.createdAt || 0) - (a.p.createdAt || 0));
 }
 
@@ -28,13 +34,13 @@ export function openItemFind() {
       body.innerHTML = `
         <div class="find">
           <input class="find-q" type="search" enterkeyhint="search" placeholder="품목 이름 일부 (예: 벤로막, 우유)" aria-label="품목 이름으로 찾기" value="${esc(q)}">
-          <p class="muted small">모든 달의 매입에서 찾아요. 줄을 누르면 그 영수증 수정 화면이 열려요.</p>
+          <p class="muted small">모든 달의 매입에서 찾아요. 영어 이름은 한글 발음으로도 찾아요 (예: 몽루이). 줄을 누르면 그 영수증 수정 화면이 열려요.</p>
           <ul class="find-list" aria-live="polite"></ul>
         </div>`;
       const input = body.querySelector('.find-q');
       const list = body.querySelector('.find-list');
       const draw = () => {
-        const rows = findItemLines(store.purchases, q, (n) => store.itemKey(n));
+        const rows = findItemLines(store.purchases, q, (n) => store.itemKey(n), readings.map);
         list.innerHTML = !q.trim()
           ? ''
           : rows.length

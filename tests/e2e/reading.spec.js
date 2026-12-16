@@ -35,6 +35,16 @@ test('앱을 열면 영어 이름만 서버에 보내 발음을 받아 두고, �
   await expect(s.locator('.find-row')).toHaveCount(0);
   await s.locator('.find-q').fill('양파');
   await expect(s.locator('.find-row')).toHaveCount(1);
+  // 거래처 이름으로도: 영어 그대로·한글 발음 → 그 거래처 영수증의 모든 줄
+  await s.locator('.find-q').fill('terre');
+  await expect(s.locator('.find-row')).toHaveCount(2);
+  await expect(s.locator('.find-row').first()).toContainText('TERRE DU SUD');
+  await s.locator('.find-q').fill('떼르');
+  await expect(s.locator('.find-row')).toHaveCount(2);
+  await s.locator('.find-q').fill('코스트코');
+  await expect(s.locator('.find-row')).toHaveCount(1);
+  await s.locator('.find-q').fill('없는이름');
+  await expect(s.locator('.find-list')).toContainText('찾는 품목·거래처가 없어요.');
   expect(asked).toHaveLength(1); // 받은 것은 다시 묻지 않음
   expect(errors).toEqual([]);
 });

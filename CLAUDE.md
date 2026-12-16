@@ -24,7 +24,7 @@
 ## 3. 작업 브랜치·배포
 - 브랜치: **`claude/calendar-purchase-tracker-app-6d231h`** (여기에 커밋·푸시, PR 은 사장님이 요청할 때만)
 - 푸시: `git push -u origin claude/calendar-purchase-tracker-app-6d231h`
-- 테스트: `npx vitest run` (단위 296) → `npm run build` → `npx playwright test --trace off` (화면 152). 둘 다 통과한 뒤 배포
+- 테스트: `npx vitest run` (단위 295) → `npm run build` → `npx playwright test --trace off` (화면 152). 둘 다 통과한 뒤 배포
 - 배포: `CLOUDFLARE_API_TOKEN=proxy-injected WRANGLER_SEND_METRICS=false npm run deploy` (빌드 + 워커 묶기 + wrangler deploy). 배포하면 바로 실서비스에 반영됨
 - 커밋 메시지 끝: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` 와 세션 링크 줄 (모델 이름은 커밋·코드에 쓰지 않음)
 - 화면 녹화·스크린샷용 임시 스펙은 `tests/e2e/zz-*.spec.js`로 만들고 실행 후 지움

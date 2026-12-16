@@ -185,3 +185,20 @@ test('같은 영수증을 또 올리면 "이미 등록된 영수증" 안내, 저
   await form.locator('button[type=submit]').click();
   await expect(page.locator('.cell[data-date="2026-10-28"] .amt')).toHaveText('26.5만');
 });
+
+test('쿠팡식 상품명(…, 6개, 400g): 확인 화면에 수량 6 · 단가 6,200 · 1개 용량 400g 으로', async ({ page }) => {
+  await openApp(page);
+  await mockClaude(page, () => ({
+    documentType: '영수증', date: '2026-11-03', vendor: '쿠팡', paymentHint: 'card', docNo: '', docTime: '', total: 37200,
+    items: [ocrItem('마틸드비첸지 레이디핑거 사보이아르디, 6개, 400g', '기타', 37200, { packSize: 2400, packUnit: 'g' })],
+  }));
+  await page.locator('#cam').setInputFiles(PHOTO);
+  const row = page.locator('form.editor .item-edit').first();
+  await expect(row.locator('[data-f=qty]')).toHaveValue('6');
+  await expect(row.locator('[data-f=unitPrice]')).toHaveValue('6200');
+  await expect(row.locator('[data-f=amount]')).toHaveValue('37200');
+  await expect(row.locator('[data-f=packSize]')).toHaveValue('400');
+  await expect(row.locator('[data-f=packUnit]')).toHaveValue('g');
+  await expect(page.locator('form.editor .sum')).toHaveText('37,200원');
+  await expect(page.locator('form.editor .notice')).toHaveCount(0);
+});

@@ -7,6 +7,24 @@ import { OPEX_CATEGORY } from './ops.js';
 export const isShippingLine = (name) => /배송비|배송료|택배비|택배료|운임|운송비|배달비|배달료|delivery|shipping/i.test(String(name || ''));
 
 /**
+ * 온라인 쇼핑(쿠팡 등) 상품명의 묶음 표시: '…, 6개, 400g' / '…, 400g, 6개' (쉼표로 나뉜 낱개 수와 낱개 용량)
+ * → { count: 6, packSize: 400, packUnit: 'g' }. 낱개 수가 2 이상일 때만, 아니면 null
+ */
+export function bundleInName(name) {
+  const parts = String(name ?? '').split(',').map((x) => x.trim());
+  if (parts.length < 3) return null;
+  let count = 0;
+  let size = null;
+  for (const p of parts.slice(1)) {
+    const c = /^(\d+)\s*(?:개|개입|입|팩|봉|병|캔)$/.exec(p);
+    const v = /^(\d+(?:\.\d+)?)\s*(ml|l|kg|g)$/i.exec(p);
+    if (c) count = Number(c[1]);
+    else if (v) size = guessPack(p);
+  }
+  return count >= 2 && size ? { count, ...size } : null;
+}
+
+/**
  * 용량 채우기: 같은 품목의 이전 매입 기록 → 이름에서 추정(700ML 등) 순.
  * 이전 기록에서 가져오면 _specFrom='history' (화면에 '이전 기록' 표시). 채웠으면 true
  */
@@ -58,6 +76,17 @@ export function draftFromOcr(r, fallbackDate, specOf = () => null) {
       it.category = OPEX_CATEGORY;
       it.packSize = 0;
       it.packUnit = '';
+      return it;
+    }
+    // 쿠팡식 상품명 '…, 6개, 400g': 주문 1건에 낱개 6개 → 수량 6 · 1개 용량 400g · 단가 = 금액 ÷ 6 (주문 수량이 2면 12개).
+    // 같은 품목의 단가 기록이 낱개 기준 하나로 쌓이게. 금액(amount)·할인은 그대로
+    const b = bundleInName(it.name);
+    if (b) {
+      it.qty = qty * b.count;
+      it.unitPrice = Math.round(unitPrice / b.count);
+      it.unit = it.unit || '개';
+      it.packSize = b.packSize;
+      it.packUnit = b.packUnit;
       return it;
     }
     // 같은 품목을 전에 산 적이 있으면 그때 확인한 용량을 우선 (없으면 인식값, 그것도 없으면 이름에서 추정)

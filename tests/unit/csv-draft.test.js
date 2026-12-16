@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { csvCell, purchasesCsv } from '../../src/lib/csv.js';
-import { draftFromOcr, fillSpec } from '../../src/lib/draft.js';
+import { draftFromOcr, fillSpec, bundleInName } from '../../src/lib/draft.js';
 
 describe('CSV', () => {
   it('따옴표 이스케이프', () => expect(csvCell('a"b')).toBe('"a""b"'));
@@ -123,5 +123,29 @@ describe('배송비 줄', () => {
     expect(draft.items[0].category).toBe('주류·음료');
     expect(['택배비', '운임', '배달료', 'Shipping fee'].every(isShippingLine)).toBe(true);
     expect(isShippingLine('배송 박스')).toBe(false);
+  });
+});
+
+describe('쿠팡식 상품명의 묶음 (…, 6개, 400g)', () => {
+  const base = { documentType: '영수증', date: '2026-12-15', vendor: '쿠팡', paymentHint: 'card', docNo: '', docTime: '', total: 37200 };
+  const row = (name, extra = {}) => ({ name, category: '기타', qty: 1, unit: '', unitPrice: 37200, discount: 0, amount: 37200, packSize: 2400, packUnit: 'g', ...extra });
+  const one = (it, specOf) => draftFromOcr({ ...base, items: [it] }, 'x', specOf).draft.items[0];
+  it('주문 1건 → 수량 6 · 1개 400g · 단가 6,200원, 금액은 그대로', () => {
+    expect(one(row('마틸드비첸지 레이디핑거 사보이아르디, 6개, 400g'))).toMatchObject({ qty: 6, unit: '개', unitPrice: 6200, amount: 37200, discount: 0, packSize: 400, packUnit: 'g' });
+    expect(one(row('마틸드비첸지 레이디핑거 사보이아르디, 400g, 6개', { packSize: 400 }))).toMatchObject({ qty: 6, unitPrice: 6200, packSize: 400, packUnit: 'g' });
+  });
+  it('주문 수량이 2면 12개, 할인·L 단위·나누어떨어지지 않는 단가', () => {
+    expect(one(row('탄산수, 500ml, 20개', { qty: 2, unitPrice: 12000, discount: 1000, amount: 23000, packSize: 10000, packUnit: 'ml' }))).toMatchObject({ qty: 40, unitPrice: 600, discount: 1000, amount: 23000, packSize: 500, packUnit: 'ml' });
+    expect(one(row('올리브유, 3개, 1L', { unitPrice: 10000, amount: 10000 }))).toMatchObject({ qty: 3, unitPrice: 3333, amount: 10000, packSize: 1000, packUnit: 'ml' });
+  });
+  it('예전에 2400g 1개로 저장한 기록이 있어도 이름에 적힌 낱개 기준으로', () => {
+    expect(one(row('레이디핑거, 6개, 400g'), () => ({ packSize: 2400, packUnit: 'g' }))).toMatchObject({ qty: 6, packSize: 400 });
+  });
+  it('묶음 표시가 아니면 그대로: 1개, 쉼표 없는 이름, 박스 표기', () => {
+    expect(bundleInName('우유, 1개, 900ml')).toBeNull();
+    expect(bundleInName('서울우유 1L×12')).toBeNull();
+    expect(bundleInName('계란 30개')).toBeNull();
+    expect(bundleInName('사과, 6개')).toBeNull();
+    expect(one(row('서울우유 1L×12', { packSize: 12000, packUnit: 'ml' }))).toMatchObject({ qty: 1, unitPrice: 37200, packSize: 12000 });
   });
 });

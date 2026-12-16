@@ -414,6 +414,17 @@ describe('fix_purchase_item: 매입 품목 분류·용량 고치기 + 되돌리�
 
 describe('add_purchase: 매입 추가 (매출처원장 옮기기) + 되돌리기', () => {
   const d0 = () => migrate({ version: 8, categories: ['주류·음료', '기타'], menus: [{ id: 'm', name: '노아스밀', price: 25000, ingredients: [{ id: 'g', type: 'item', itemName: 'RF노아스밀위스키(씨앤에스)', use: 30 }] }], purchases: [] });
+  it('결제 구분을 생략하면: 그 거래처의 지난 매입이 세금계산서였을 때 세금계산서·미발행', () => {
+    const d = d0();
+    const row = (amount) => [{ name: '와인', category: '주류·음료', amount }];
+    addPurchase(d, { date: '2026-11-12', vendor: 'TERRE DU SUD', pay_type: '세금계산서', tax_invoice_issued: true, items: row(100000) });
+    const r = addPurchase(d, { date: '2026-12-15', vendor: 'Terre du Sud', items: row(200000) });
+    expect(r.purchase.payment).toBe('세금계산서');
+    expect(d.purchases.find((p) => p.date === '2026-12-15')).toMatchObject({ payType: 'tax', taxIssued: false });
+    // 빈 문자열로 주면 미지정 그대로, 처음 보는 거래처도 미지정
+    expect(addPurchase(d, { date: '2026-12-16', vendor: 'TERRE DU SUD', pay_type: '', items: row(300000) }).purchase.payment).toBe('미지정');
+    expect(addPurchase(d, { date: '2026-12-16', vendor: '새 거래처', items: row(5000) }).purchase.payment).toBe('미지정');
+  });
   it('넣으면 장부·원가에 반영, 같은 영수증은 막고, 되돌리면 지움', () => {
     const d = d0();
     const r = addPurchase(d, { date: '2026-01-05', vendor: '서광컴퍼니', pay_type: '세금계산서', items: [{ name: 'RF노아스밀위스키(씨앤에스)', category: '주류·음료', qty: 1, amount: 151800, pack_size: 750, pack_unit: 'ml' }, { name: '고든진 750', category: '주류·음료', qty: 2, amount: 45320, pack_size: 750, pack_unit: 'ml' }] });

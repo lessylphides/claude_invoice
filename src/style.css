@@ -267,7 +267,7 @@ fieldset.pay legend { font-size: 13px; color: var(--ink-2); margin-bottom: 4px; 
 .pay-sub.ok { color: var(--ok); }
 .pay-sub.ok input { accent-color: var(--ok); }
 .pay-sub.warn { color: var(--warn); }
-.pay-mixed { margin: 6px 2px 0; }
+.pay-mixed, .pay-auto { margin: 6px 2px 0; }
 
 /* 결제 구분별 금액: 발행/미발행은 세금계산서 아래에 들여씀 */
 .pay-break { list-style: none; margin: 0; padding: 0; }

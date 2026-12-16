@@ -210,7 +210,7 @@ export function buildServer(env, uid, fetchImpl = fetch) {
       inputSchema: {
         date: z.string().describe('매입 날짜 YYYY-MM-DD'),
         vendor: z.string().describe('거래처 이름'),
-        pay_type: z.string().optional().describe('세금계산서 / 카드 / 지출증빙 (모르면 생략)'),
+        pay_type: z.string().optional().describe('세금계산서 / 카드 / 지출증빙 (모르면 생략 — 생략하면 이 거래처의 지난 매입이 세금계산서였을 때 세금계산서·미발행으로 들어가요. 미지정으로 넣으려면 빈 문자열)'),
         tax_invoice_issued: z.boolean().optional().describe('세금계산서를 이미 발행 받았으면 true'),
         memo: z.string().optional(),
         allow_duplicate: z.boolean().optional().describe('같은 날짜·거래처·합계 매입이 있어도 넣기 (정말 따로 산 경우만)'),

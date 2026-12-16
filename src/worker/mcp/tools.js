@@ -6,6 +6,7 @@ import { netUnitPrice, UNCATEGORIZED, sanitizePurchase, purchaseTotal, sanitizeM
 import { findDuplicate } from '../../lib/duplicate.js';
 import { canonicalName, findSimilar, linkInto, unlink, groupKey } from '../../lib/itemLinks.js';
 import { normKey } from '../../lib/format.js';
+import { vendorDefaultPay } from '../../lib/vendorPay.js';
 import { LedgerError } from './ledger.js';
 import { opsSummary, investMonthly, investPlanned, averageCostRate, breakEven, INVEST_CATEGORIES, OPEX_CATEGORY } from '../../lib/ops.js';
 
@@ -319,13 +320,14 @@ export function fixPurchaseItem(data, { date, item, vendor, category, pack_size,
  * 매입 한 건 추가 (거래처의 한 날짜 영수증·명세서 하나). 사장님이 준 자료(매출처원장 등)를 옮길 때
  * 같은 날짜·거래처·합계가 이미 있으면 막음 (allow_duplicate 로 넘길 수 있음). 되돌리면 이 매입을 지움
  */
-export function addPurchase(data, { date, vendor, pay_type = '', tax_invoice_issued = false, items, memo = '', allow_duplicate = false }) {
+export function addPurchase(data, { date, vendor, pay_type, tax_invoice_issued = false, items, memo = '', allow_duplicate = false }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new LedgerError('bad_input', '매입 날짜(date)를 YYYY-MM-DD 로 알려 주세요.');
   if (!String(vendor || '').trim()) throw new LedgerError('bad_input', '거래처(vendor)를 알려 주세요.');
   if (!Array.isArray(items) || !items.length) throw new LedgerError('bad_input', '품목(items)을 하나 이상 알려 주세요.');
   if (items.length > 60) throw new LedgerError('bad_input', '한 번에 60줄까지 넣을 수 있어요. 날짜별로 나눠 주세요.');
   const PT = { 세금계산서: 'tax', tax: 'tax', 카드: 'card', card: 'card', 지출증빙: 'receipt', 현금영수증: 'receipt', receipt: 'receipt', '': '' };
-  const payType = PT[String(pay_type).trim()];
+  // 결제 구분을 안 줬으면: 이 거래처의 지난 매입이 세금계산서였을 때 세금계산서(미발행)로
+  const payType = pay_type == null ? vendorDefaultPay(data.purchases, vendor) : PT[String(pay_type).trim()];
   if (payType == null) throw new LedgerError('bad_input', '결제 구분(pay_type)은 세금계산서·카드·지출증빙 중 하나(또는 빈 값)로 알려 주세요.');
   const rows = items.map((it, i) => {
     const name = String(it.name || '').trim();

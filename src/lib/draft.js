@@ -81,6 +81,7 @@ export function draftFromOcr(r, fallbackDate, specOf = () => null) {
       vendor: r.vendor || '',
       payType: r.paymentHint === 'card' ? 'card' : r.paymentHint === 'receipt' ? 'receipt' : r.paymentHint === 'tax' || r.documentType === '세금계산서' ? 'tax' : '',
       taxIssued: r.documentType === '세금계산서',
+      ...(r.paymentHint === 'cash' ? { noPayDefault: true } : {}), // 증빙 없는 현금: 거래처 기본 결제 구분(세금계산서)을 미리 체크하지 않음
       docNo: r.docNo || '',
       docTime: r.docTime || '',
       items,

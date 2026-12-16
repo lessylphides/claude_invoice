@@ -11,6 +11,7 @@ import { unitSelectHTML } from '../ui/units.js';
 import { store } from '../store.js';
 import { notifyCostImpact } from './costImpact.js';
 import { findDuplicate } from '../lib/duplicate.js';
+import { vendorDefaultPay } from '../lib/vendorPay.js';
 import { buildHouseholdShare, personalDiscountShare, adjustStoreDiscounts } from '../lib/householdShare.js';
 import { auth } from '../auth.js';
 
@@ -243,9 +244,28 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
 
         // 결제 구분: 세금계산서를 고르면 그 안쪽에 '발행 받음'이 나타남
         const paySlot = body.querySelector('.pay-slot');
-        const drawPay = () => (paySlot.innerHTML = payChoiceHTML({ payType: p.payType, issued: p.taxIssued }));
+        // 새 매입: 이 거래처의 지난 매입이 세금계산서였으면 미리 체크 (직접 고르면 그대로 둠, 증빙 없는 현금 영수증은 건드리지 않음)
+        let payAuto = false;
+        let payTouched = false;
+        const drawPay = () =>
+          (paySlot.innerHTML =
+            payChoiceHTML({ payType: p.payType, issued: p.taxIssued }) +
+            (payAuto ? '<p class="muted small pay-auto">이 거래처는 지난번에 세금계산서여서 미리 체크했어요. 아니면 풀어 주세요.</p>' : ''));
+        const autoPay = () => {
+          if (isEdit || payTouched || draft.noPayDefault || (p.payType && !payAuto)) return;
+          p.payType = vendorDefaultPay(store.purchases, form.elements.vendor.value);
+          p.taxIssued = false;
+          payAuto = !!p.payType;
+        };
+        autoPay();
         drawPay();
+        form.elements.vendor.addEventListener('change', () => {
+          autoPay();
+          drawPay();
+        });
         paySlot.addEventListener('change', (e) => {
+          payTouched = true;
+          payAuto = false;
           const kind = e.target.dataset.pay;
           if (kind === 'tax' || kind === 'card' || kind === 'receipt') {
             p.payType = e.target.checked ? kind : '';

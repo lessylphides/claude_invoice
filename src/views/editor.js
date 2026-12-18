@@ -12,6 +12,7 @@ import { store } from '../store.js';
 import { notifyCostImpact } from './costImpact.js';
 import { findDuplicate } from '../lib/duplicate.js';
 import { vendorDefaultPay } from '../lib/vendorPay.js';
+import { priceWarnings, warningsKey, ratioText } from '../lib/priceCheck.js';
 import { readings, scheduleReadings } from '../readings.js';
 import { buildHouseholdShare, personalDiscountShare, adjustStoreDiscounts } from '../lib/householdShare.js';
 import { auth } from '../auth.js';
@@ -43,6 +44,7 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
     let saved = null;
     let suggestions = [];
     let renames = []; // [{from, to}]
+    let priceAck = ''; // 단가 확인 경고를 본 내용 (같은 내용으로 다시 저장을 누르면 통과)
     openSheet({
       title: isEdit ? '매입 내역 수정' : '매입 내역 확인',
       onClose: async () => {
@@ -98,6 +100,7 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
             <section class="personal-box" hidden aria-live="polite"></section>
             <label>메모<input name="memo" value="${esc(p.memo)}" placeholder="선택"></label>
             <div class="total-bar"><span>합계</span><strong class="sum"></strong></div>
+            <section class="price-warn" hidden role="alert"></section>
             <div class="actions">
               <button type="button" class="btn ghost cancel">취소</button>
               <button type="submit" class="btn primary">저장</button>
@@ -354,6 +357,29 @@ export function openEditor(draft, { imageFiles = [], note, focusItemId = null } 
           // 저장 직전에도 한 번 더 (날짜·거래처·금액을 고쳤을 수 있음)
           const twin = findDuplicate(store.purchases, p);
           if (twin && !confirm(`이미 등록된 영수증 같아요.\n${shortDate(twin.date)} ${twin.vendor} ${num(purchaseTotal(twin))}원\n\n같은 날 실제로 한 번 더 산 거라면 [확인]을 눌러 저장하세요.`)) return;
+          // 단가가 지난 매입과 너무 다르면 한 번 멈추고 확인 (같은 내용으로 다시 누르면 저장)
+          const odd = priceWarnings(p.items, (n) => store.index.history(n), { exceptId: isEdit ? p.id : null });
+          const warnEl = body.querySelector('.price-warn');
+          const submitBtn = form.querySelector('button[type=submit]');
+          itemsEl.querySelectorAll('.item-edit.price-odd').forEach((el) => el.classList.remove('price-odd'));
+          if (!odd.length) {
+            warnEl.hidden = true;
+            warnEl.className = 'price-warn';
+          }
+          if (odd.length && warningsKey(odd) !== priceAck) {
+            priceAck = warningsKey(odd);
+            warnEl.hidden = false;
+            warnEl.className = 'notice warn-notice price-warn';
+            warnEl.innerHTML = `<p><b>⚠ 확인 필요</b> · 지난 매입과 단가 차이가 커요. 아직 저장하지 않았어요.</p>
+              <ul class="price-warn-list">${odd
+                .map((w) => `<li><b>${esc(w.name)}</b> 단가 ${num(w.price)}원 ← 지난번 ${num(w.prev)}원${w.perUnit ? ' (같은 용량으로 환산)' : ''} · ${shortDate(w.prevDate)} <em>${ratioText(w.ratio)}</em></li>`)
+                .join('')}</ul>
+              <p class="small">단가·수량·1개 용량을 확인해 주세요. 맞으면 아래 [확인했어요, 저장]을 눌러 주세요.</p>`;
+            submitBtn.textContent = '확인했어요, 저장';
+            for (const w of odd) itemsEl.querySelector(`[data-idx="${p.items.findIndex((i) => i.id === w.id)}"]`)?.classList.add('price-odd');
+            warnEl.scrollIntoView({ block: 'center' });
+            return;
+          }
           renames = [];
           for (const i of p.items) {
             const from = origNames.get(i.id);

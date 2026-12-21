@@ -39,6 +39,12 @@ export function adjustStoreDiscounts(storeItems, personalShare) {
   });
 }
 
+/** 결제 시각을 두 자리 시 HH:MM 으로 ('9:05' → '09:05'). 가계부는 HH:MM 만 받음. 시각이 아니면 null */
+export const hhmm = (v) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(v ?? '').trim());
+  return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
+};
+
 const PAY = { card: 'card', receipt: 'cash', tax: 'transfer' };
 
 /**
@@ -77,7 +83,7 @@ export function buildHouseholdShare(p, storeItems, personalItems) {
   return {
     v: 1,
     spent_on: p.date,
-    paid_at: /^\d{1,2}:\d{2}$/.test(String(p.docTime || '')) ? p.docTime : null,
+    paid_at: hhmm(p.docTime),
     store_name: String(p.vendor || '').trim().slice(0, 80),
     payment_method: PAY[p.payType] || 'card',
     card_issuer: null,
@@ -99,7 +105,7 @@ export function cleanHouseholdShare(raw) {
   return {
     v: 1,
     spent_on: r.spent_on,
-    paid_at: /^\d{1,2}:\d{2}$/.test(String(r.paid_at || '')) ? r.paid_at : null,
+    paid_at: hhmm(r.paid_at),
     store_name: s(r.store_name, 80) || '',
     payment_method: ['card', 'cash', 'transfer'].includes(r.payment_method) ? r.payment_method : 'card',
     card_issuer: s(r.card_issuer, 40),

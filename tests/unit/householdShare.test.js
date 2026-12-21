@@ -25,6 +25,14 @@ describe('개인 품목 → 가계부 형식', () => {
     expect(left.reduce((t, i) => t + i.amount, 0) + s.total_amount).toBe(30000 + 22000 - 4000); // 둘 합 = 영수증 합계
     expect(adjustStoreDiscounts(store, 0)).toBe(store);
   });
+  it('결제 시각은 두 자리 시로 (9:05 → 09:05), 시각이 아니면 null', () => {
+    expect(buildHouseholdShare({ ...receipt, docTime: '9:05' }, [], [I('a', 1)]).paid_at).toBe('09:05');
+    expect(buildHouseholdShare({ ...receipt, docTime: '14:30' }, [], [I('a', 1)]).paid_at).toBe('14:30');
+    expect(buildHouseholdShare({ ...receipt, docTime: '25:00' }, [], [I('a', 1)]).paid_at).toBeNull();
+    const s = buildHouseholdShare(receipt, [], [I('a', 1)]);
+    expect(cleanHouseholdShare({ ...s, paid_at: '9:05' }).paid_at).toBe('09:05'); // 예전 앱이 보낸 것도 서버에서 맞춤
+    expect(cleanHouseholdShare({ ...s, paid_at: 'x' }).paid_at).toBeNull();
+  });
   it('결제 구분: 카드 card, 지출증빙 cash, 세금계산서 transfer', () => {
     expect(buildHouseholdShare({ ...receipt, payType: 'receipt' }, [], [I('a', 1)]).payment_method).toBe('cash');
     expect(buildHouseholdShare({ ...receipt, payType: 'tax', docTime: '' }, [], [I('a', 1)])).toMatchObject({ payment_method: 'transfer', paid_at: null });

@@ -12,7 +12,7 @@
   - 화면: `src/views/*` (매입 탭 `purchase.js`, 날짜 `day.js`, 영수증 입력·수정 `editor.js`, 원가 탭 `cost.js`, 설정 `settings.js`, 가격 추이 `trend.js`, 품목 찾기 `itemFind.js` 등)
   - 계산·규칙(순수 함수, 단위 테스트): `src/lib/*` (데이터 형식·버전 `model.js` DATA_VERSION 8, 원가 `cost.js`, 품목 묶기 `itemLinks.js`·`itemIndex.js`, 인식 요청 `ocrRequest.js`, 인식 결과→초안 `draft.js`, 가계부 공유 `householdShare.js`, 거래처 기본 결제 구분 `vendorPay.js`, 한글 발음 비교 `reading.js`, 단가 확인 `priceCheck.js`, 운영비 계산 `ops.js` — 화면은 삭제됐지만 커넥터가 씀)
   - 저장: `src/store.js` (IndexedDB + Supabase 동기화 `src/sync.js`), 오프라인 캐시 `public/sw.js` (캐시 이름 `maeip-v2`)
-  - 버전: `src/version.js` (지금 1.18.0). 올리면 `tests/e2e/notices.spec.js`의 '버전 x · 날짜' 문구도 같이 고침
+  - 버전: `src/version.js` (지금 1.18.1). 올리면 `tests/e2e/notices.spec.js`의 '버전 x · 날짜' 문구도 같이 고침
 - **서버**: Cloudflare Worker `costnote` (`src/worker/index.js`, 설정 `wrangler.jsonc`)
   - 저장소: Durable Object `BillingStore` (`db(env)`: get/put/list/del), KV `BILLING`(옛것·백업), `OAUTH_KV`
   - 기능: 영수증 인식 `/api/ocr`(Claude API), 구독 결제(토스) `billing.js`, 운영자 통계 `stats.js`, 공지·문의·레벨·유입 추적, 매일 cron(정기결제·백업·안내 메일·가계부 링크 청소)
@@ -25,7 +25,7 @@
 ## 3. 작업 브랜치·배포
 - 브랜치: **`claude/calendar-purchase-tracker-app-6d231h`** (여기에 커밋·푸시, PR 은 사장님이 요청할 때만)
 - 푸시: `git push -u origin claude/calendar-purchase-tracker-app-6d231h`
-- 테스트: `npx vitest run` (단위 313) → `npm run build` → `npx playwright test --trace off` (화면 159). 둘 다 통과한 뒤 배포
+- 테스트: `npx vitest run` (단위 314) → `npm run build` → `npx playwright test --trace off` (화면 159). 둘 다 통과한 뒤 배포
 - 배포: `CLOUDFLARE_API_TOKEN=proxy-injected WRANGLER_SEND_METRICS=false npm run deploy` (빌드 + 워커 묶기 + wrangler deploy). 배포하면 바로 실서비스에 반영됨
 - 커밋 메시지 끝: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` 와 세션 링크 줄 (모델 이름은 커밋·코드에 쓰지 않음)
 - 화면 녹화·스크린샷용 임시 스펙은 `tests/e2e/zz-*.spec.js`로 만들고 실행 후 지움
@@ -43,12 +43,11 @@
 - **한글 발음으로 찾기** (1.17.0): 영어 이름을 한글 발음으로 검색(품목 찾기·재료 고르기·커넥터 검색). 품목 찾기는 거래처 이름으로도 찾음(1.17.1). 떼르=테르=뗴르처럼 비슷한 철자도, 자음 3개 이상이 같으면 모음이 달라도(트레 드 수드) 맞음. 영수증에서 거래처가 한글로 읽혀도 같은 거래처로 보고 세금계산서 미리 체크
 - **쿠팡식 상품명 묶음** (1.17.2, `draft.js` bundleInName): 이름이 '…, 6개, 400g'(쉼표로 나뉜 낱개 수·낱개 용량)이면 인식 초안을 수량 6·1개 400g·단가=금액÷6 으로 (주문 수량이 2면 12개, 금액은 그대로). '1L×12' 같은 박스 표기는 예전대로 전체 양
 - **단가 확인** (1.18.0, `src/lib/priceCheck.js`): 매입을 저장할 때 품목 단가가 같은 품목의 가장 최근 매입 단가의 1.5배를 넘거나 0.6배에 못 미치면 '확인 필요'를 보여 주고 저장을 한 번 멈춤 ([확인했어요, 저장]을 누르면 저장). 용량이 다르면 용량당 단가로 비교. 새 매입·기존 매입 수정 모두, 커넥터 쓰기에는 없음
-- **가계부 연동 시험 끝** (2026-12-21 사장님 확인): [개인] → [가계부로 보내기] → 링크 열기까지 시험 전송 완료. 연동 키는 두 곳(가계부 Supabase Edge Function 비밀 `COSTNOTE_SHARE_SECRET`, Cloudflare `costnote` 워커 비밀 `HOUSEHOLD_SHARE_KEY`)에 같은 값. 문제가 생기면 GET 통로의 401(키 불일치)·404·410 을 먼저 확인. 키 값은 어디에도 적지 않음
+- **가계부 연동 시험 끝** (2026-12-21 사장님 확인): [개인] → [가계부로 보내기] → 링크 열기까지 시험 전송 완료. 연동 키는 두 곳(가계부 Supabase Edge Function 비밀 `COSTNOTE_SHARE_SECRET`, Cloudflare `costnote` 워커 비밀 `HOUSEHOLD_SHARE_KEY`)에 같은 값. 가계부로 보내는 결제 시각은 두 자리 시 `09:05`로 맞춤(1.18.1). 문제가 생기면 GET 통로의 401(키 불일치)·404·410 을 먼저 확인. 키 값은 어디에도 적지 않음
 - 정리·삭제한 것: 원가 탭 운영비 화면, 월 매출·판매 파일(페이히어·네이버) 불러오기 — **다이브 통합 에이전시**(사장님 PC의 다른 세션)가 맡음. 판매 파일 해석 코드는 커밋 `d7aff97`에 남아 있음
 - 오프라인 캐시가 옛 첫 화면을 띄우던 문제 수정(1.15.1)
 
 ## 5. 남은 일
-- (선택) 가계부로 보내는 결제 시각을 두 자리 시(`09:05`)로 맞추기: 지금은 `9:05`처럼 한 자리 시로 읽힌 영수증이면 가계부에서 시각만 빈칸이 됨 (가계부 쪽은 `HH:MM`만 받음)
 - 인스타그램 릴스 계획: 1 잔 가격(올림), 2 영수증(완료), 3 아메리카노 원가(12/10 제작·전달) → 4 원가 변동 알림, 5 PDF, 6 칵테일, 7 보틀 가격, 8 클로드 연결, 9 부가세. 월·목 오후 2~4시 게시. 해시태그 5개 이하. 이전 영상 파일은 세션 컨테이너가 바뀌어 남아 있지 않음
 - 구글 플레이 출시(광고 결과 보고 결정), 토스 카드 심사, 통신판매업 번호를 소개 페이지 하단에 넣기
 - (선택) 요금제 재설계 보고서, Cloudflare Workers 유료 전환 권고(같은 계정의 다른 앱이 KV 쓰기 한도를 많이 씀)

@@ -105,7 +105,7 @@ describe('저장 형식 변환 (migrate)', () => {
     const d = migrate(v1);
     expect(d.version).toBe(DATA_VERSION);
     expect(d.purchases[0].items[0]).toMatchObject({ amount: 39790, packSize: 0, packUnit: '' });
-    expect(d.categories).toEqual(['주류·음료', '비품·집기', '시설·장비', '광고·운영비', '기타']); // v7: 투자 매입 분류가 '기타' 앞에 더해짐
+    expect(d.categories).toEqual(['주류·음료', '비품·집기', '시설·장비', '광고·운영비', '접대비', '기타']); // v7: 투자 매입 분류가 '기타' 앞에 더해짐
     expect(d.menus).toEqual([]);
   });
   it('밖에서 들어온 데이터는 현재 버전 표시가 있어도 전부 검사, 앱이 저장한 데이터만 빠르게 통과', () => {
@@ -215,7 +215,7 @@ describe('백업 합치기 (예전 앱·다른 기기에서 넣은 매입 옮기
     const r = mergeBackup(cur, bak, (list, p) => !!findDuplicate(list, p));
     expect(r).toMatchObject({ added: 1, skipped: 2 });
     expect(r.data.purchases.map((p) => p.id)).toEqual(['a', 'b']);
-    expect(r.data.categories).toEqual(['주류·음료', '과일', '기타']);
+    expect(r.data.categories).toEqual(['주류·음료', '접대비', '과일', '기타']);
     expect(mergeBackup(cur, migrate({ purchases: [] })).data).toBe(cur);
   });
 });

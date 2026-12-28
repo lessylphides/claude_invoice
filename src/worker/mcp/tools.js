@@ -9,7 +9,7 @@ import { normKey } from '../../lib/format.js';
 import { vendorDefaultPay } from '../../lib/vendorPay.js';
 import { nameMatches } from '../../lib/reading.js';
 import { LedgerError } from './ledger.js';
-import { opsSummary, investMonthly, investPlanned, averageCostRate, breakEven, INVEST_CATEGORIES, OPEX_CATEGORY } from '../../lib/ops.js';
+import { opsSummary, investMonthly, investPlanned, averageCostRate, breakEven, INVEST_CATEGORIES, OPEX_CATEGORY, ENTERTAIN_CATEGORY } from '../../lib/ops.js';
 
 const r0 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v));
 const r1 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
@@ -645,7 +645,8 @@ export function operatingCosts(data, { month } = {}) {
       all: data.categories,
       investment: INVEST_CATEGORIES,
       operating_expense: OPEX_CATEGORY,
-      note: '투자 분류(비품·집기, 시설·장비)는 회수 개월로 나눠 월 비용으로 보고, 광고·운영비는 그달 운영비로 셈. 둘 다 메뉴 재료가 아님.',
+      entertainment: ENTERTAIN_CATEGORY,
+      note: '투자 분류(비품·집기, 시설·장비)는 회수 개월로 나눠 월 비용으로 보고, 광고·운영비는 그달 운영비로 셈. 접대비는 기록만 하고 재료비·그달 운영비(본전 매출)에 넣지 않음. 모두 메뉴 재료가 아님.',
     },
   };
 }

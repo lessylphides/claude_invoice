@@ -414,6 +414,12 @@ describe('fix_purchase_item: 매입 품목 분류·용량 고치기 + 되돌리�
 
 describe('add_purchase: 매입 추가 (매출처원장 옮기기) + 되돌리기', () => {
   const d0 = () => migrate({ version: 8, categories: ['주류·음료', '기타'], menus: [{ id: 'm', name: '노아스밀', price: 25000, ingredients: [{ id: 'g', type: 'item', itemName: 'RF노아스밀위스키(씨앤에스)', use: 30 }] }], purchases: [] });
+  it('접대비 분류로 넣을 수 있음 (v8 장부도 읽을 때 분류가 생김)', () => {
+    const d = d0();
+    const r = addPurchase(d, { date: '2026-12-17', vendor: '속초 어시장 방배점', pay_type: '카드', items: [{ name: '거래처 식사', category: '접대비', amount: 76000 }] });
+    expect(r.purchase.items[0]).toMatchObject({ category: '접대비', amount: 76000 });
+    expect(operatingCosts(d).purchase_categories).toMatchObject({ entertainment: '접대비' });
+  });
   it('결제 구분을 생략하면: 그 거래처의 지난 매입이 세금계산서였을 때 세금계산서·미발행', () => {
     const d = d0();
     const row = (amount) => [{ name: '와인', category: '주류·음료', amount }];

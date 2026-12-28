@@ -11,8 +11,12 @@ export const isInvestCategory = (c) => INVEST_CATEGORIES.includes(c);
 /** 재료가 아닌 운영 지출로 보는 매입 분류 (광고비 등): 메뉴 재료 목록에 안 나오고, 그달 운영비로 셈 */
 export const OPEX_CATEGORY = '광고·운영비';
 export const isOpexCategory = (c) => c === OPEX_CATEGORY;
+/** 접대비(거래처 식사·선물 등 사업자 지출): 재료가 아니라 메뉴 재료 목록·재료비·원가율에 안 들어감.
+ *  매달 나가는 돈이 아니라서 그달 운영비(본전 매출)에도 넣지 않고 장부에 기록만 함 */
+export const ENTERTAIN_CATEGORY = '접대비';
+export const isEntertainCategory = (c) => c === ENTERTAIN_CATEGORY;
 /** 메뉴 재료로 고르지 않는 매입 분류 */
-export const isNonMaterialCategory = (c) => isInvestCategory(c) || isOpexCategory(c);
+export const isNonMaterialCategory = (c) => isInvestCategory(c) || isOpexCategory(c) || isEntertainCategory(c);
 /** 분류별 기본 회수 개월 */
 export const DEFAULT_MONTHS = { '비품·집기': 24, '시설·장비': 48 };
 

@@ -194,3 +194,24 @@ test('가격 추이의 수정 버튼은 그 영수증 수정 화면으로 바로
   await t.locator('[data-edit-p]').first().click();
   await expect(sheet(page).locator('.item-edit.focus-item [data-f=qty]')).toBeFocused();
 });
+
+test('접대비 분류: 예전 장부에도 생기고, 직접 입력에서 골라 저장하면 항목별에 접대비로 묶인다', async ({ page }) => {
+  const errors = await openApp(page, { data: { version: 8, ...seed() } });
+  await page.locator('.cell[data-date="2026-11-10"]').click();
+  await sheet(page).locator('[data-day-act=add]').click();
+  await sheet(page).locator('[data-src=manual]').click();
+  const form = page.locator('form.editor');
+  await form.locator('[name=vendor]').fill('속초 어시장');
+  const row = form.locator('.item-edit').first();
+  await row.locator('[data-f=name]').fill('거래처 식사');
+  await expect(row.locator('[data-f=category] option')).toContainText(['접대비']);
+  await row.locator('[data-f=category]').selectOption('접대비');
+  await row.locator('[data-f=unitPrice]').fill('76000');
+  await row.locator('[data-f=unitPrice]').blur();
+  await form.locator('button[type=submit]').click();
+  await expect(form).toBeHidden();
+  await sheet(page).locator('.sheet-head .close').click();
+  await page.locator('[data-summary=category]').click();
+  await expect(page.locator('.summary-body')).toContainText('접대비');
+  expect(errors).toEqual([]);
+});

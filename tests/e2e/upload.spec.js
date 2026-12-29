@@ -85,6 +85,19 @@ test('사진과 PDF 를 섞어 골라도: 사진은 사진대로, PDF 는 PDF �
 test('직접 입력은 옆의 작은 버튼: 오늘 날짜로 입력 화면', async ({ page }) => {
   await openApp(page);
   await expect(page.locator('.fab-mini')).toHaveText(/직접 입력/);
+  // 두 버튼은 한 알약 안에 나란히: 같은 높이, 줄바꿈 없음, 누르기 충분한 크기 (좁은 아이폰 폭에서도)
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    const [pill, up, manual] = await Promise.all(['.fab-pill', '.fab', '.fab-mini'].map((s) => page.locator(s).boundingBox()));
+    expect(up.height).toBe(48);
+    expect(manual.height).toBe(48);
+    expect(up.y).toBe(manual.y);
+    expect(Math.round(up.x + up.width)).toBe(Math.round(manual.x));
+    expect(manual.width).toBeGreaterThanOrEqual(100);
+    expect(pill.x).toBeGreaterThanOrEqual(12);
+    expect(pill.x + pill.width).toBeLessThanOrEqual(width - 12);
+    expect((await page.locator('.fab span').boundingBox()).height).toBeLessThan(26); // 한 줄
+  }
   await page.locator('[data-act=manual]').click();
   await expect(page.locator('form.editor [name=date]')).toHaveValue(TODAY);
   await expect(sheet(page).locator('.sheet-head h2')).toHaveText('매입 내역 확인');

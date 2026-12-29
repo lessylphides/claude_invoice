@@ -60,8 +60,10 @@ export function renderPurchaseTab() {
     </section>
 
     <div class="fab-wrap">
-      <button class="fab" data-act="upload" aria-label="영수증 올리기">📷<span>영수증 올리기</span></button>
-      <button class="fab-mini" data-act="manual" aria-label="직접 입력">✍️<span>직접 입력</span></button>
+      <div class="fab-pill">
+        <button class="fab" data-act="upload" aria-label="영수증 올리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg><span>영수증 올리기</span></button>
+        <button class="fab-mini" data-act="manual" aria-label="직접 입력"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span>직접 입력</span></button>
+      </div>
     </div>`;
 }
 

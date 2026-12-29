@@ -138,13 +138,18 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .link.danger { color: var(--sun); }
 
 /* FAB */
-.fab-wrap { position: fixed; left: 0; right: 0; bottom: calc(78px + env(safe-area-inset-bottom)); display: flex; justify-content: center; align-items: center; gap: 8px; pointer-events: none; z-index: 5; }
-.fab-mini { pointer-events: auto; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 10px 14px; font-size: 15px; display: flex; align-items: center; gap: 4px; box-shadow: var(--shadow); }
-.fab-mini span { font-size: 13px; font-weight: 600; }
-.fab-mini:active { transform: scale(0.97); }
+.fab-wrap { position: fixed; left: 0; right: 0; bottom: calc(78px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; z-index: 5; }
+/* 두 버튼을 한 알약으로 이어 붙임: 같은 파랑·높이·글자, 가운데 얇은 구분선. 글자 폭만큼만 차지하고 목록 위에 떠 있음 */
+.fab-pill { pointer-events: auto; display: inline-flex; align-items: stretch; background: var(--accent-fill); color: #fff; border-radius: 999px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.2); overflow: hidden; max-width: calc(100% - 24px); }
 .fab { pointer-events: auto; background: var(--accent-fill); color: #fff; border-radius: 999px; padding: 14px 24px; font-size: 20px; display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow); }
 .fab span { font-size: 16px; font-weight: 700; }
 .fab:active { transform: scale(0.97); }
+.fab-pill .fab, .fab-pill .fab-mini { display: flex; align-items: center; gap: 6px; height: 48px; color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; background: none; border-radius: 0; box-shadow: none; }
+.fab-pill .fab span { font-size: 15px; }
+.fab-pill .fab { padding: 0 14px 0 18px; }
+.fab-pill .fab-mini { padding: 0 18px 0 14px; border-left: 1px solid rgba(255, 255, 255, 0.4); }
+.fab-pill svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fab-pill .fab:active, .fab-pill .fab-mini:active { background: rgba(0, 0, 0, 0.15); transform: none; }
 
 /* 시트 */
 .sheet-wrap { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100%); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }

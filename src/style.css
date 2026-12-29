@@ -138,7 +138,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .link.danger { color: var(--sun); }
 
 /* FAB */
-.fab-wrap { position: fixed; left: 0; right: 0; bottom: calc(78px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; z-index: 5; }
+.fab-wrap { position: fixed; left: 0; right: 0; bottom: calc(78px + env(safe-area-inset-bottom)); display: flex; justify-content: center; align-items: center; gap: 8px; pointer-events: none; z-index: 5; }
+.fab-mini { pointer-events: auto; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 10px 14px; font-size: 15px; display: flex; align-items: center; gap: 4px; box-shadow: var(--shadow); }
+.fab-mini span { font-size: 13px; font-weight: 600; }
+.fab-mini:active { transform: scale(0.97); }
 .fab { pointer-events: auto; background: var(--accent-fill); color: #fff; border-radius: 999px; padding: 14px 24px; font-size: 20px; display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow); }
 .fab span { font-size: 16px; font-weight: 700; }
 .fab:active { transform: scale(0.97); }

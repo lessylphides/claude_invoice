@@ -136,8 +136,7 @@ test('같은 품목을 전에 산 적이 있으면 그때의 용량을 불러오
 test('직접 입력 중 품목명을 적으면 이전 용량을 채우고 포커스는 다음 칸으로 넘어간다', async ({ page }) => {
   const data = { purchases: [purchase('old', '2026-09-20', '코스트코', [item('몽키숄더700ML', '주류·음료', 45990, { packSize: 700, packUnit: 'ml' })])] };
   await openApp(page, { data });
-  await page.locator('[data-act=capture]').click();
-  await page.locator('[data-src=manual]').click();
+  await page.locator('[data-act=manual]').click();
   const row = page.locator('form.editor .item-edit').first();
   await row.locator('[data-f=name]').fill('몽키숄더700ML');
   await row.locator('[data-f=name]').press('Tab');

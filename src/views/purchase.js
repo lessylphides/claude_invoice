@@ -11,7 +11,7 @@ import { store } from '../store.js';
 import { view, monthKey, rerender, shiftMonth, goToday } from '../state.js';
 import { openDay } from './day.js';
 import { openTrend } from './trend.js';
-import { openCaptureMenu } from './capture.js';
+import { startUpload, openManual } from './capture.js';
 import { openItemFind } from './itemFind.js';
 import { sync } from '../sync.js';
 import { levelBadge } from './level.js';
@@ -60,7 +60,8 @@ export function renderPurchaseTab() {
     </section>
 
     <div class="fab-wrap">
-      <button class="fab" data-act="capture" aria-label="영수증 촬영">📷<span>영수증 촬영</span></button>
+      <button class="fab" data-act="upload" aria-label="영수증 올리기">📷<span>영수증 올리기</span></button>
+      <button class="fab-mini" data-act="manual" aria-label="직접 입력">✍️<span>직접 입력</span></button>
     </div>`;
 }
 
@@ -136,7 +137,7 @@ function itemAggLi(a) {
 function summaryBody(mp, total, pay) {
   const editCats = '<div class="sum-foot"><button class="link" data-act="edit-pcats">✎ 매입 품목 분류 편집</button></div>';
   if (!mp.length)
-    return `<p class="empty-msg">이번 달 매입 내역이 없습니다.<br>아래 <b>영수증 촬영</b> 버튼으로 시작하세요.</p>${view.summary === 'category' ? editCats : ''}`;
+    return `<p class="empty-msg">이번 달 매입 내역이 없습니다.<br>아래 <b>영수증 올리기</b> 버튼으로 시작하세요.</p>${view.summary === 'category' ? editCats : ''}`;
   if (view.summary === 'vendor') return groupByVendor(mp).map((g) => barRow(g, total, `v:${g.key}`)).join('');
   if (view.summary === 'category')
     return (
@@ -185,7 +186,8 @@ export function handlePurchaseClick(e, { openSettings }) {
   else if (t.dataset.act === 'next') shiftMonth(1);
   else if (t.dataset.act === 'today') goToday();
   else if (t.dataset.act === 'settings') openSettings();
-  else if (t.dataset.act === 'capture') openCaptureMenu();
+  else if (t.dataset.act === 'upload') startUpload();
+  else if (t.dataset.act === 'manual') openManual();
   else if (t.dataset.act === 'find') openItemFind();
   else if (t.dataset.act === 'backup-now') backupNow();
   else if (t.dataset.act === 'backup-later') store.snoozeBackup(addDays(todayStr(), SNOOZE_DAYS));

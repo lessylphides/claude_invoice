@@ -16,9 +16,9 @@ test('PDF 3쪽: 인식 2회 확인 후 PDF 로 인식, 원본 PDF 링크', async
   await page.route('**/api/level**', (r) => r.fulfill({ contentType: 'application/json', body: '{"gifts":[]}' }));
   const errors = await openApp(page, { data: {} });
   const reqs = await mockClaude(page, () => ({ documentType: '거래명세서', date: '2026-11-04', vendor: '서광컴퍼니', paymentHint: 'tax', total: 30000, items: [ocrItem('토닉워터', '주류·음료', 30000)] }));
-  await page.locator('.fab').first().click();
-  await expect(sheet(page)).toContainText('PDF 파일 선택');
-  await page.locator('#pdf').setInputFiles(pdf(3));
+  // 영수증 올리기 버튼 → 바로 기기의 고르기 메뉴 → 파일 선택에서 PDF
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.fab').click()]);
+  await chooser.setFiles(pdf(3));
   await expect(sheet(page)).toContainText('PDF 3쪽은(는) 인식 2회로 계산돼요');
   await sheet(page).locator('[data-ok]').click();
   await expect(page.locator('form.editor [name=vendor]')).toHaveValue('서광컴퍼니');

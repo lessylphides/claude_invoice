@@ -108,10 +108,9 @@ export async function closeSheet(page) {
   await sheet(page).locator('.sheet-head .close').click();
 }
 
-/** 하단 메뉴로 매입 추가 → 직접 입력 */
+/** 매입 탭 아래 '직접 입력' 버튼 */
 export async function openManualEntry(page) {
-  await page.locator('[data-act=capture]').click();
-  await page.locator('[data-src=manual]').click();
+  await page.locator('[data-act=manual]').click();
   await expect(page.locator('form.editor')).toBeVisible();
 }
 

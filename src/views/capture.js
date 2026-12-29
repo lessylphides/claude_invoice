@@ -11,10 +11,15 @@ let captureDate = null; // 날짜 화면에서 열었으면 그 날짜 (영수�
 
 function startCapture(source, date = null) {
   captureDate = date;
-  const input = document.getElementById(source === 'camera' ? 'cam' : source === 'pdf' ? 'pdf' : 'gallery');
+  const input = document.getElementById({ camera: 'cam', pdf: 'pdf', upload: 'upload' }[source] ?? 'gallery');
   input.value = '';
   input.click();
 }
+
+/** 매입 탭 '영수증 올리기': 메뉴 창 없이 바로 기기의 고르기 메뉴(아이폰: 사진 보관함·사진 찍기·파일 선택). 사진 여러 장·PDF 모두 */
+export const startUpload = () => startCapture('upload');
+/** 매입 탭 '직접 입력' */
+export const openManual = () => openEditor({ date: todayStr() });
 
 /** 촬영 / 앨범 / 직접 입력 선택 메뉴. date 가 있으면 그 날짜 화면에서 연 것 */
 export function openCaptureMenu(date = null) {
@@ -87,28 +92,44 @@ function confirmUnits(what, units) {
   });
 }
 
+const isPdfFile = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+
 async function handleFiles(files) {
   if (!files.length) return;
   const fallbackDate = captureDate || view.selectedDate || todayStr();
 
-  // PDF: 쪽수 확인 → 6쪽 넘으면 안내, 3쪽 이상이면 몇 회인지 묻기
-  if (files.length === 1 && (files[0].type === 'application/pdf' || /\.pdf$/i.test(files[0].name))) {
-    const pages = await countPdfPages(new Uint8Array(await files[0].arrayBuffer())).catch(() => 0);
-    if (pages > MAX_PAGES) return toast(`PDF는 ${MAX_PAGES}쪽까지 인식할 수 있어요 (이 파일은 ${pages}쪽). 필요한 쪽만 저장해서 올려 주세요.`, 4500);
-    if (pages && ocrUnits(pages) > 1 && !(await confirmUnits(`PDF ${pages}쪽`, ocrUnits(pages)))) return;
+  // 사진과 PDF 를 나눔 (한 번에 섞어 골라도 됨). 사진·PDF 가 아닌 파일은 빼고 알려 줌
+  const pdfFiles = files.filter(isPdfFile);
+  const images = files.filter((f) => !isPdfFile(f) && (!f.type || f.type.startsWith('image/')));
+  const skipped = files.length - pdfFiles.length - images.length;
+  if (skipped) toast(`사진·PDF 가 아닌 파일 ${skipped}개는 뺐어요.`, 3500);
+
+  // PDF: 파일마다 쪽수 확인 → 6쪽 넘으면 안내하고 빼고, 3쪽 이상이면 몇 회인지 묻기 (PDF 하나가 영수증 한 건)
+  const pdfs = [];
+  for (const f of pdfFiles) {
+    const pages = await countPdfPages(new Uint8Array(await f.arrayBuffer())).catch(() => 0);
+    if (pages > MAX_PAGES) {
+      toast(`PDF는 ${MAX_PAGES}쪽까지 인식할 수 있어요 (${pdfFiles.length > 1 ? `${f.name}: ` : '이 파일은 '}${pages}쪽). 필요한 쪽만 저장해서 올려 주세요.`, 4500);
+      continue;
+    }
+    if (pages && ocrUnits(pages) > 1 && !(await confirmUnits(`PDF ${pages}쪽`, ocrUnits(pages)))) continue;
+    pdfs.push(f);
   }
 
-  let groups = files.map((f) => [f]);
-  if (files.length > 1) {
-    const how = await askMerge(files.length);
+  // 사진 여러 장: 한 장을 나눠 찍은 것인지, 각각 다른 영수증인지
+  let groups = images.map((f) => [f]);
+  if (images.length > 1) {
+    const how = await askMerge(images.length);
     if (!how) return;
-    if (how === 'merge') groups = [files];
+    if (how === 'merge') groups = [images];
   }
+  groups.push(...pdfs.map((f) => [f]));
+  if (!groups.length) return;
 
   const label =
     groups.length > 1
       ? (n) => `영수증 인식 중… (${n}/${groups.length})`
-      : () => (files.length === 1 && /pdf/i.test(files[0].type) ? '영수증 인식 중… (PDF)' : `영수증 인식 중… (사진 ${files.length}장)`);
+      : () => (pdfs.length ? '영수증 인식 중… (PDF)' : `영수증 인식 중… (사진 ${images.length}장)`);
   const busy = showBusy(label(0));
   let results;
   try {
@@ -169,5 +190,5 @@ export function preloadOcr() {
 }
 
 export function bindCaptureInputs() {
-  for (const id of ['cam', 'gallery', 'pdf']) document.getElementById(id).addEventListener('change', (e) => handleFiles([...e.target.files]));
+  for (const id of ['cam', 'gallery', 'pdf', 'upload']) document.getElementById(id).addEventListener('change', (e) => handleFiles([...e.target.files]));
 }

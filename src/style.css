@@ -149,8 +149,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .fab-pill .fab { padding: 0 14px 0 18px; }
 .fab-pill .fab-mini { padding: 0 18px 0 14px; border-left: 1px solid rgba(255, 255, 255, 0.4); }
 .fab-pill svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* 영수증 올리기의 파일 칸: 알약 윗변에서 메뉴 높이(약 150px)만큼 위. 보이지 않고 누를 수도 없지만 크기는 있어야 아이폰이 이 자리를 기준으로 메뉴를 띄움 */
-.upload-anchor { position: fixed; left: 50%; width: 250px; height: 2px; margin-left: -125px; bottom: calc(78px + 48px + 158px + env(safe-area-inset-bottom)); opacity: 0; pointer-events: none; z-index: 4; font-size: 16px; overflow: hidden; }
+/* 영수증 올리기의 파일 칸: 알약 윗변 바로 위(10px). 보이지 않고 누를 수도 없지만 크기는 있어야 아이폰이 이 자리를 기준으로 메뉴를 띄움.
+   실제 아이폰에서 메뉴는 이 칸 '위로' 열림(1.20.2 에서 158px 위에 두었더니 메뉴 아랫변이 딱 그 높이) → 칸을 알약 바로 위에 두면 메뉴가 알약 바로 위에 붙음 */
+.upload-anchor { position: fixed; left: 50%; width: 250px; height: 2px; margin-left: -125px; bottom: calc(78px + 48px + 10px + env(safe-area-inset-bottom)); opacity: 0; pointer-events: none; z-index: 4; font-size: 16px; overflow: hidden; }
 .fab-pill .fab:active, .fab-pill .fab-mini:active { background: rgba(0, 0, 0, 0.15); transform: none; }
 
 /* 시트 */

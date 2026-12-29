@@ -32,8 +32,8 @@ test('버튼 문구는 영수증 올리기, 누르면 메뉴 창 없이 바로 �
     expect(anchor.width).toBeGreaterThan(100);
     expect(anchor.height).toBeGreaterThan(0);
     expect(anchor.y).toBeGreaterThan(0);
-    // 칸은 알약 윗변 바로 위(10px): 아이폰 메뉴가 이 칸 위로 열려 알약 바로 위에 붙음
-    expect(Math.round(pill.y - (anchor.y + anchor.height))).toBe(10);
+    // 칸은 알약 윗변에서 20px 위: 아이폰 메뉴가 이 칸 위로 열려 알약 바로 위에 붙음
+    expect(Math.round(pill.y - (anchor.y + anchor.height))).toBe(20);
     expect(anchor.x).toBeGreaterThanOrEqual(0);
     expect(anchor.x + anchor.width).toBeLessThanOrEqual(size.width);
   }

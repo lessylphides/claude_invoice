@@ -12,7 +12,7 @@
   - 화면: `src/views/*` (매입 탭 `purchase.js`, 날짜 `day.js`, 영수증 입력·수정 `editor.js`, 원가 탭 `cost.js`, 설정 `settings.js`, 가격 추이 `trend.js`, 품목 찾기 `itemFind.js` 등)
   - 계산·규칙(순수 함수, 단위 테스트): `src/lib/*` (데이터 형식·버전 `model.js` DATA_VERSION 9, 원가 `cost.js`, 품목 묶기 `itemLinks.js`·`itemIndex.js`, 인식 요청 `ocrRequest.js`, 인식 결과→초안 `draft.js`, 가계부 공유 `householdShare.js`, 거래처 기본 결제 구분 `vendorPay.js`, 한글 발음 비교 `reading.js`, 단가 확인 `priceCheck.js`, 운영비 계산 `ops.js` — 화면은 삭제됐지만 커넥터가 씀)
   - 저장: `src/store.js` (IndexedDB + Supabase 동기화 `src/sync.js`), 오프라인 캐시 `public/sw.js` (캐시 이름 `maeip-v2`)
-  - 버전: `src/version.js` (지금 1.20.1). 올리면 `tests/e2e/notices.spec.js`의 '버전 x · 날짜' 문구도 같이 고침
+  - 버전: `src/version.js` (지금 1.20.2). 올리면 `tests/e2e/notices.spec.js`의 '버전 x · 날짜' 문구도 같이 고침
 - **서버**: Cloudflare Worker `costnote` (`src/worker/index.js`, 설정 `wrangler.jsonc`)
   - 저장소: Durable Object `BillingStore` (`db(env)`: get/put/list/del), KV `BILLING`(옛것·백업), `OAUTH_KV`
   - 기능: 영수증 인식 `/api/ocr`(Claude API), 구독 결제(토스) `billing.js`, 운영자 통계 `stats.js`, 공지·문의·레벨·유입 추적, 매일 cron(정기결제·백업·안내 메일·가계부 링크 청소)
@@ -45,7 +45,7 @@
 - **단가 확인** (1.18.0, `src/lib/priceCheck.js`): 매입을 저장할 때 품목 단가가 같은 품목의 가장 최근 매입 단가의 1.5배를 넘거나 0.6배에 못 미치면 '확인 필요'를 보여 주고 저장을 한 번 멈춤 ([확인했어요, 저장]을 누르면 저장). 용량이 다르면 용량당 단가로 비교. 새 매입·기존 매입 수정 모두, 커넥터 쓰기에는 없음
 - **가계부 연동 시험 끝** (2026-12-21 사장님 확인): [개인] → [가계부로 보내기] → 링크 열기까지 시험 전송 완료. 연동 키는 두 곳(가계부 Supabase Edge Function 비밀 `COSTNOTE_SHARE_SECRET`, Cloudflare `costnote` 워커 비밀 `HOUSEHOLD_SHARE_KEY`)에 같은 값. 가계부로 보내는 결제 시각은 두 자리 시 `09:05`로 맞춤(1.18.1). 문제가 생기면 GET 통로의 401(키 불일치)·404·410 을 먼저 확인. 키 값은 어디에도 적지 않음
 - **접대비 매입 분류** (1.19.0, DATA_VERSION 9, `ops.js` ENTERTAIN_CATEGORY): 기존 장부에도 '기타' 앞에 한 번 더해짐(지우면 다시 안 넣음). 메뉴 재료 목록·재료비·원가율에 안 들어가고, 그달 운영비(본전 매출)에도 넣지 않고 기록만. 영수증 인식은 이 분류를 쓰지 않음(사장님이 직접 고름), 커넥터 add_purchase 에서 쓸 수 있음
-- **영수증 올리기 버튼** (1.20.0): 매입 탭 아래 큰 버튼 '영수증 올리기'는 메뉴 창 없이 바로 기기의 고르기 메뉴(`#upload`: 사진·PDF, 여러 개, capture 없음 → 아이폰은 사진 보관함·사진 찍기·파일 선택). 사진과 PDF 를 섞어 골라도 사진은 사진대로(여러 장이면 한 장인지 물음), PDF 는 파일마다 한 건. '직접 입력'은 같은 알약 안 오른쪽 칸(1.20.1: 두 버튼을 한 파랑 알약으로 이어 붙임, 글자 폭만큼만, 목록 위에 떠 있음, 선 그림 아이콘). 날짜 화면의 '이 날짜에 매입 추가'와 시작하기 안내의 [찍기]는 예전 메뉴 창(`openCaptureMenu`) 그대로
+- **영수증 올리기 버튼** (1.20.0): 매입 탭 아래 큰 버튼 '영수증 올리기'는 메뉴 창 없이 바로 기기의 고르기 메뉴(`#upload`: 사진·PDF, 여러 개, capture 없음 → 아이폰은 사진 보관함·사진 찍기·파일 선택). 사진과 PDF 를 섞어 골라도 사진은 사진대로(여러 장이면 한 장인지 물음), PDF 는 파일마다 한 건. '직접 입력'은 같은 알약 안 오른쪽 칸(1.20.1: 두 버튼을 한 파랑 알약으로 이어 붙임, 글자 폭만큼만, 목록 위에 떠 있음, 선 그림 아이콘). 1.20.2: `#upload` 칸을 숨기지 않고 투명하게 알약 위 158px 에 둠 — 아이폰(WebKit WKFileUploadPanel)은 칸이 화면에 보이는 크기로 있으면 그 칸 아래로, 숨겨져 있으면 누른 자리 아래로 메뉴를 띄우므로 메뉴가 알약 위에 나오게 하려는 것(`.upload-anchor`, 지우거나 hidden 으로 바꾸지 말 것). 날짜 화면의 '이 날짜에 매입 추가'와 시작하기 안내의 [찍기]는 예전 메뉴 창(`openCaptureMenu`) 그대로
 - 정리·삭제한 것: 원가 탭 운영비 화면, 월 매출·판매 파일(페이히어·네이버) 불러오기 — **다이브 통합 에이전시**(사장님 PC의 다른 세션)가 맡음. 판매 파일 해석 코드는 커밋 `d7aff97`에 남아 있음
 - 오프라인 캐시가 옛 첫 화면을 띄우던 문제 수정(1.15.1)
 

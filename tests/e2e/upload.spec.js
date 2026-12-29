@@ -25,6 +25,19 @@ test('버튼 문구는 영수증 올리기, 누르면 메뉴 창 없이 바로 �
   const input = page.locator('#upload');
   await expect(input).toHaveAttribute('accept', 'image/*,application/pdf,.pdf');
   expect(await input.getAttribute('capture')).toBeNull(); // capture 가 있으면 아이폰이 카메라만 띄움
+  // 파일 칸은 숨기지 않고(크기 있음) 알약 위쪽에: 아이폰이 고르기 메뉴를 이 칸 아래로 띄워 알약을 덮지 않게. 보이지 않고 뒤 목록의 터치도 막지 않음
+  for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(size);
+    const [anchor, pill] = await Promise.all([input.boundingBox(), page.locator('.fab-pill').boundingBox()]);
+    expect(anchor.width).toBeGreaterThan(100);
+    expect(anchor.height).toBeGreaterThan(0);
+    expect(anchor.y).toBeGreaterThan(0);
+    expect(pill.y - (anchor.y + anchor.height)).toBeGreaterThanOrEqual(150); // 메뉴(약 145px)가 들어갈 자리
+    expect(anchor.x).toBeGreaterThanOrEqual(0);
+    expect(anchor.x + anchor.width).toBeLessThanOrEqual(size.width);
+  }
+  expect(await input.evaluate((el) => { const c = getComputedStyle(el); return [c.opacity, c.pointerEvents, c.display !== 'none', el.hidden]; })).toEqual(['0', 'none', true, false]);
+  expect(await page.evaluate(() => { const r = document.getElementById('upload').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + 1)?.id; })).not.toBe('upload');
   expect(errors).toEqual([]);
 });
 

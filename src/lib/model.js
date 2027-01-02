@@ -22,18 +22,18 @@
 //              value: 잔 하나에 최소 남길 돈, bottle: 보틀 하나에 최소 남길 돈. 마지막 항목이 현재 값, 0 이면 설정 안 함
 // itemLinks = { 묶인이름키: '대표 이름' }, itemNotSame = ['키A|키B']  같은 품목 묶기 (lib/itemLinks.js)
 
-import { sanitizeOps, INVEST_CATEGORIES, OPEX_CATEGORY, ENTERTAIN_CATEGORY } from './ops.js';
+import { sanitizeOps, INVEST_CATEGORIES, OPEX_CATEGORY, ENTERTAIN_CATEGORY, TEAM_MEAL_CATEGORY } from './ops.js';
 import { repairOrphanLinks } from './itemRename.js';
 import { isYmd, todayStr, uid } from './format.js';
 import { sanitizeLinks, sanitizeNotSame } from './itemLinks.js';
 
-export const DATA_VERSION = 9; // 9: 접대비 매입 분류 (재료·운영비가 아닌 사업자 지출), 8: 광고·운영비 매입 분류 (광고비는 재료가 아닌 운영비), 3: 메뉴 분류, 4: 분류별 최소 마진, 5: 같은 품목 묶기, 6: 보틀 판매가(menu.bottlePrice)·보틀 최소 마진, 7: 운영비·투자 회수(ops)·투자 매입 분류
+export const DATA_VERSION = 10; // 10: 회식비 매입 분류, 9: 접대비 매입 분류 (재료·운영비가 아닌 사업자 지출), 8: 광고·운영비 매입 분류 (광고비는 재료가 아닌 운영비), 3: 메뉴 분류, 4: 분류별 최소 마진, 5: 같은 품목 묶기, 6: 보틀 판매가(menu.bottlePrice)·보틀 최소 마진, 7: 운영비·투자 회수(ops)·투자 매입 분류
 
 export const DEFAULT_MENU_CATEGORIES = ['커피', '위스키', '칵테일', '맥주', '티', '디저트'];
 export const UNCATEGORIZED = '미분류';
 const RESERVED_MENU_CATEGORIES = ['전체', UNCATEGORIZED];
 
-export const DEFAULT_CATEGORIES = ['채소·과일', '육류', '수산물', '곡물·가공식품', '유제품·계란', '양념·소스', '주류·음료', '포장·소모품', '공산품·비품', '비품·집기', '시설·장비', '광고·운영비', '접대비', '기타'];
+export const DEFAULT_CATEGORIES = ['채소·과일', '육류', '수산물', '곡물·가공식품', '유제품·계란', '양념·소스', '주류·음료', '포장·소모품', '공산품·비품', '비품·집기', '시설·장비', '광고·운영비', '접대비', '회식비', '기타'];
 
 // 용량 단위: 마시는 것은 ml, 무게는 g, 조각·낱개로 나눠 쓰는 것(케이크 7조각)은 개, 묶음 속 병(맥주 24병)은 병
 export const PACK_UNITS = ['ml', 'g', '개', '병'];
@@ -238,6 +238,8 @@ function migrateData(raw, { trusted = false } = {}) {
   }
   // v9: 접대비 분류를 기존 장부에도 더함 ('기타' 앞에, 한 번만 — 그 뒤에 지우면 다시 넣지 않음)
   if (!(Number(d.version) >= 9)) addBeforeEtc(ENTERTAIN_CATEGORY);
+  // v10: 회식비 분류도 같은 방법으로 한 번만
+  if (!(Number(d.version) >= 10)) addBeforeEtc(TEAM_MEAL_CATEGORY);
   return {
     version: DATA_VERSION,
     purchases,

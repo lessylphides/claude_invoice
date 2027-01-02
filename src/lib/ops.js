@@ -15,6 +15,8 @@ export const isOpexCategory = (c) => c === OPEX_CATEGORY;
  *  매달 나가는 돈이 아니라서 그달 운영비(본전 매출)에도 넣지 않고 장부에 기록만 함 */
 export const ENTERTAIN_CATEGORY = '접대비';
 export const isEntertainCategory = (c) => c === ENTERTAIN_CATEGORY;
+/** 회식비(직원 회식): 사장님이 직접 더한 '식대'처럼 그달 쓴 돈(매입)으로 빼는 분류. 메뉴 재료 고르기 목록에만 안 나옴 (itemIndex.js) */
+export const TEAM_MEAL_CATEGORY = '회식비';
 /** 메뉴 재료로 고르지 않는 매입 분류 */
 export const isNonMaterialCategory = (c) => isInvestCategory(c) || isOpexCategory(c) || isEntertainCategory(c);
 /** 분류별 기본 회수 개월 */

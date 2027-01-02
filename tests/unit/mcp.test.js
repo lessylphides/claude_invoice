@@ -419,6 +419,9 @@ describe('add_purchase: 매입 추가 (매출처원장 옮기기) + 되돌리기
     const r = addPurchase(d, { date: '2026-12-17', vendor: '속초 어시장 방배점', pay_type: '카드', items: [{ name: '거래처 식사', category: '접대비', amount: 76000 }] });
     expect(r.purchase.items[0]).toMatchObject({ category: '접대비', amount: 76000 });
     expect(operatingCosts(d).purchase_categories).toMatchObject({ entertainment: '접대비' });
+    // 회식비: 추가도, 기존 품목의 분류 바꾸기도 됨
+    addPurchase(d, { date: '2027-01-03', vendor: '권영옥', items: [{ name: '회식비', category: '기타', amount: 69000 }] });
+    expect(fixPurchaseItem(d, { date: '2027-01-03', item: '회식비', category: '회식비' }).item.category).toBe('회식비');
   });
   it('결제 구분을 생략하면: 그 거래처의 지난 매입이 세금계산서였을 때 세금계산서·미발행', () => {
     const d = d0();

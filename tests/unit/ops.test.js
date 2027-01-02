@@ -55,7 +55,7 @@ describe('운영비 · 투자 회수', () => {
   it('장부를 불러오면 ops 가 생기고, 비품·시설 매입은 메뉴 재료 목록에 안 나옴', () => {
     const d = migrate({ version: 6, purchases: [{ id: 'p', date: '2026-11-03', vendor: 'v', items: [{ id: 'a', name: '하이볼잔', category: '비품·집기', qty: 1, unitPrice: 300000, amount: 300000 }, { id: 'b', name: '레몬', category: '채소·과일', qty: 1, unitPrice: 900, amount: 900 }] }], categories: ['채소·과일', '기타'] });
     expect(d.ops).toMatchObject({ fixed: [], invests: [], monthlyGlasses: 0 });
-    expect(d.categories).toEqual(['채소·과일', '비품·집기', '시설·장비', '광고·운영비', '접대비', '기타']);
+    expect(d.categories).toEqual(['채소·과일', '비품·집기', '시설·장비', '광고·운영비', '접대비', '회식비', '기타']);
     expect(buildItemIndex(d.purchases).pickList().map((x) => x.name)).toEqual(['레몬']);
   });
   it('접대비: 기존 장부에 분류가 한 번 더해지고, 재료·재료비·그달 운영비 어디에도 안 들어감 (기록만)', () => {
@@ -63,8 +63,8 @@ describe('운영비 · 투자 회수', () => {
       { id: 'p', date: '2026-12-17', vendor: '속초 어시장', items: [{ id: 'a', name: '거래처 식사', category: '접대비', qty: 1, unitPrice: 76000, amount: 76000 }] },
       { id: 'q', date: '2026-12-05', vendor: '도매', items: [{ id: 'b', name: '진', category: '주류·음료', qty: 1, unitPrice: 30000, amount: 30000 }] },
     ] });
-    expect(d.version).toBe(9);
-    expect(d.categories).toEqual(['주류·음료', '광고·운영비', '접대비', '기타']);
+    expect(d.version).toBe(10);
+    expect(d.categories).toEqual(['주류·음료', '광고·운영비', '접대비', '회식비', '기타']);
     expect(buildItemIndex(d.purchases).pickList().map((x) => x.name)).toEqual(['진']);
     expect(monthPurchaseCost(d.purchases, '2026-12')).toBe(30000);
     const r = actualRecovery(sanitizeOps({ fixed: [{ name: '월세', amount: 1000000 }], sales: { '2026-12': 3000000 } }), d.purchases);
@@ -73,12 +73,25 @@ describe('운영비 · 투자 회수', () => {
     expect(migrate({ ...d, categories: ['주류·음료', '기타'] }).categories).toEqual(['주류·음료', '기타']);
     expect(migrate(null).categories).toContain('접대비'); // 새 장부 기본 분류
   });
+  it('회식비: 기존 장부에 한 번 더해지고, 식대(직접 더한 분류)처럼 그달 매입으로 빠지지만 재료 고르기에는 안 나옴', () => {
+    const d = migrate({ version: 9, categories: ['주류·음료', '식대', '접대비', '기타'], purchases: [
+      { id: 'p', date: '2027-01-03', vendor: '식당', items: [{ id: 'a', name: '회식비', category: '회식비', qty: 1, unitPrice: 69000, amount: 69000 }, { id: 'b', name: '직원 식사', category: '식대', qty: 1, unitPrice: 10000, amount: 10000 }] },
+    ] });
+    expect(d.categories).toEqual(['주류·음료', '식대', '접대비', '회식비', '기타']);
+    expect(monthPurchaseCost(d.purchases, '2027-01')).toBe(79000);
+    const r = actualRecovery(sanitizeOps({ sales: { '2027-01': 1000000 } }), d.purchases);
+    expect(r.rows[0]).toMatchObject({ purchase: 79000, opex: 0, left: 921000 });
+    expect(buildItemIndex(d.purchases).pickList().map((x) => x.name)).not.toContain('회식비');
+    // 이미 직접 더해 둔 장부에는 두 번 생기지 않고, v10 에서 지우면 다시 넣지 않음
+    expect(migrate({ version: 9, categories: ['회식비', '기타'] }).categories).toEqual(['회식비', '기타']);
+    expect(migrate({ ...d, categories: ['기타'] }).categories).toEqual(['기타']);
+  });
   it('광고비: 기타로 적힌 광고 매입은 광고·운영비로 옮기고, 재료가 아닌 그달 운영비로 셈', () => {
     const d = migrate({ version: 7, categories: ['주류·음료', '기타'], purchases: [
       { id: 'p', date: '2026-10-31', vendor: '네이버', items: [{ id: 'a', name: '네이버 플레이스 광고', category: '기타', qty: 1, unitPrice: 1309875, amount: 1309875 }] },
       { id: 'q', date: '2026-10-05', vendor: '도매', items: [{ id: 'b', name: '진', category: '주류·음료', qty: 1, unitPrice: 30000, amount: 30000 }, { id: 'c', name: '빨대', category: '기타', qty: 1, unitPrice: 5000, amount: 5000 }] },
     ] });
-    expect(d.categories).toEqual(['주류·음료', '광고·운영비', '접대비', '기타']);
+    expect(d.categories).toEqual(['주류·음료', '광고·운영비', '접대비', '회식비', '기타']);
     expect(d.purchases[0].items[0].category).toBe('광고·운영비');
     expect(d.purchases[1].items[1].category).toBe('기타'); // 광고 아닌 기타는 그대로
     expect(buildItemIndex(d.purchases).pickList().map((x) => x.name).sort()).toEqual(['빨대', '진']);

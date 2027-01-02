@@ -40,6 +40,9 @@ export function openSheet({ title, render, live = false, onClose }) {
   const close = () => {
     if (!wrap.isConnected) return;
     unsub?.();
+    // 검색칸은 창을 없애기 전에 입력을 끝냄 (키보드가 뜬 채 칸이 사라지면 아이폰이 화면 높이를 잘못 기억함)
+    const focused = document.activeElement;
+    if (focused?.type === 'search' && wrap.contains(focused)) focused.blur();
     wrap.remove();
     stack.splice(stack.indexOf(entry), 1);
     if (!stack.length) document.body.classList.remove('no-scroll');

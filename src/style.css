@@ -76,7 +76,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .ok { color: var(--ok); }
 
 /* 상단 */
-.top { display: flex; align-items: center; gap: 4px; padding: calc(env(safe-area-inset-top) + 12px) 12px 6px; margin: 0 -12px; position: sticky; top: 0; z-index: 4; background: var(--bg); }
+.top { display: flex; align-items: center; gap: 4px; padding: calc(env(safe-area-inset-top) + 12px) 12px 6px; margin: 0 -12px; position: sticky; top: var(--drift-top, 0px); z-index: 4; background: var(--bg); }
 /* 맨 윗줄은 고정, 아래 내용은 윗줄 밑으로 스르륵 사라지게 */
 .top::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 14px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
 .month-title { font-size: 20px; font-weight: 700; padding: 4px 8px; }
@@ -138,7 +138,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .link.danger { color: var(--sun); }
 
 /* FAB */
-.fab-wrap { position: fixed; left: 0; right: 0; bottom: calc(78px + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; z-index: 5; }
+/* 아이폰 오류로 고정 요소가 밀린 만큼 되돌림 (ui/viewportDrift.js) */
+.vp-probe { position: fixed; top: 0; bottom: 0; left: 0; width: 1px; visibility: hidden; pointer-events: none; z-index: -1; }
+.fab-wrap { position: fixed; left: 0; right: 0; bottom: calc(78px + env(safe-area-inset-bottom) + var(--drift-bottom, 0px)); display: flex; justify-content: center; pointer-events: none; z-index: 5; }
 /* 두 버튼을 한 알약으로 이어 붙임: 같은 파랑·높이·글자, 가운데 얇은 구분선. 글자 폭만큼만 차지하고 목록 위에 떠 있음 */
 .fab-pill { pointer-events: auto; display: inline-flex; align-items: stretch; background: var(--accent-fill); color: #fff; border-radius: 999px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.2); overflow: hidden; max-width: calc(100% - 24px); }
 .fab { pointer-events: auto; background: var(--accent-fill); color: #fff; border-radius: 999px; padding: 14px 24px; font-size: 20px; display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow); }
@@ -151,11 +153,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .fab-pill svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* 영수증 올리기의 파일 칸: 알약 윗변에서 20px 위 (너무 딱 붙지 않게). 보이지 않고 누를 수도 없지만 크기는 있어야 아이폰이 이 자리를 기준으로 메뉴를 띄움.
    실제 아이폰에서 메뉴는 이 칸 '위로' 열림(1.20.2 에서 158px 위에 두었더니 메뉴 아랫변이 딱 그 높이) → 칸을 알약 바로 위에 두면 메뉴가 알약 바로 위에 붙음 */
-.upload-anchor { position: fixed; left: 50%; width: 250px; height: 2px; margin-left: -125px; bottom: calc(78px + 48px + 20px + env(safe-area-inset-bottom)); opacity: 0; pointer-events: none; z-index: 4; font-size: 16px; overflow: hidden; }
+.upload-anchor { position: fixed; left: 50%; width: 250px; height: 2px; margin-left: -125px; bottom: calc(78px + 48px + 20px + env(safe-area-inset-bottom) + var(--drift-bottom, 0px)); opacity: 0; pointer-events: none; z-index: 4; font-size: 16px; overflow: hidden; }
 .fab-pill .fab:active, .fab-pill .fab-mini:active { background: rgba(0, 0, 0, 0.15); transform: none; }
 
 /* 시트 */
-.sheet-wrap { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100%); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+.sheet-wrap { position: fixed; left: 0; right: 0; top: var(--vv-top, var(--drift-top, 0px)); height: var(--vv-h, calc(100% - var(--drift-top, 0px) - var(--drift-bottom, 0px))); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
 .sheet-backdrop { position: absolute; inset: 0; background: var(--backdrop); opacity: 0; transition: opacity 0.2s; }
 .sheet { position: relative; width: 100%; max-width: 560px; max-height: 92vh; max-height: 92dvh; max-height: calc(var(--vv-h, 100dvh) - 12px - env(safe-area-inset-top)); background: var(--bg); border-radius: 18px 18px 0 0; border-top: 1px solid var(--sheet-edge); box-shadow: var(--sheet-shadow); display: flex; flex-direction: column; transform: translateY(100%); transition: transform 0.25s ease; }
 .sheet-wrap.open .sheet { transform: none; }
@@ -259,7 +261,7 @@ fieldset.pay legend { font-size: 13px; color: var(--ink-2); margin-bottom: 4px; 
 .hist tr:last-child td { border-bottom: 0; }
 
 /* 토스트 / 로딩 */
-.toast { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; transition: 0.25s; z-index: 50; max-width: calc(100% - 32px); }
+.toast { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom) + var(--drift-bottom, 0px)); transform: translate(-50%, 20px); background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; transition: 0.25s; z-index: 50; max-width: calc(100% - 32px); }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .busy { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 40; display: grid; place-items: center; }
 .busy-box { background: var(--surface); border-radius: 14px; padding: 22px 26px; text-align: center; min-width: 220px; }
@@ -323,7 +325,7 @@ fieldset.pay legend { font-size: 13px; color: var(--ink-2); margin-bottom: 4px; 
 .photo img + img { margin-top: 4px; }
 
 /* 하단 탭 (매입 | 원가) */
-.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; justify-content: center; gap: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); }
+.tabbar { position: fixed; left: 0; right: 0; bottom: var(--drift-bottom, 0px); z-index: 6; display: flex; justify-content: center; gap: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); }
 .tabbar button { flex: 1; max-width: 200px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0; font-size: 12px; font-weight: 600; color: var(--muted); border-radius: 10px; }
 .tabbar button span { font-size: 20px; filter: grayscale(1); opacity: 0.6; }
 .tabbar button[aria-current='page'] { color: var(--accent); }

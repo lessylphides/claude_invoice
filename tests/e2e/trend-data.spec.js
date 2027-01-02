@@ -44,7 +44,7 @@ test('가격 추이: 이름 표기가 달라도 같은 품목으로 묶고, 거�
   await expect(s.locator('svg .dot:not(.active)')).toHaveCount(3);
 
   // 그래프를 누르면 툴팁
-  const box = await s.locator('svg').boundingBox();
+  const box = await s.locator('.sheet-body svg').boundingBox();
   await page.mouse.click(box.x + box.width - 20, box.y + box.height / 2);
   await expect(s.locator('.tip')).toBeVisible();
   await expect(s.locator('.tip')).toContainText('30,000원');

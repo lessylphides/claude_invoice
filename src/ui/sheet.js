@@ -25,7 +25,7 @@ export function openSheet({ title, render, live = false, onClose }) {
       <div class="sheet-grip" aria-hidden="true"></div>
       <header class="sheet-head">
         <h2></h2>
-        <button class="icon-btn close" aria-label="닫기">✕</button>
+        <button class="icon-btn close" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
       </header>
       <div class="sheet-body"></div>
     </section>`;
@@ -234,13 +234,27 @@ if (vv) {
     const el = document.activeElement;
     return !!(el && el.closest?.('.sheet-body') && /^(INPUT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|button|submit)$/.test(el.type));
   };
+  // 키보드가 없을 때의 높이. 아이폰은 키보드가 올라오면 innerHeight 도 같이 줄 때가 있어, 지금까지 본 가장 큰 높이를 기억해 비교
+  let full = { w: 0, h: 0 };
+  const fullHeight = () => {
+    const w = window.innerWidth;
+    const h = Math.max(window.innerHeight, document.documentElement.clientHeight, vv.height);
+    full = full.w === w ? { w, h: Math.max(full.h, h) } : { w, h };
+    return full.h;
+  };
+  fullHeight();
+  let applied = '';
   const reset = () => {
+    applied = '';
     root.removeProperty('--vv-top');
     root.removeProperty('--vv-h');
   };
   const apply = () => {
     // 키보드가 보이는 상황: 입력 중이고, 보이는 높이가 창 높이보다 눈에 띄게 작을 때
-    if (editing() && vv.height < window.innerHeight - 80) {
+    if (editing() && (vv.height < fullHeight() - 80 || vv.offsetTop > 1)) {
+      const now = `${Math.round(vv.offsetTop)}:${Math.round(vv.height)}`;
+      if (now === applied) return; // 그대로면 건드리지 않음 (목록을 넘기는 중에 입력칸으로 되돌아가지 않게)
+      applied = now;
       root.setProperty('--vv-top', `${Math.max(0, vv.offsetTop)}px`);
       root.setProperty('--vv-h', `${vv.height}px`);
       const el = document.activeElement;
@@ -254,6 +268,12 @@ if (vv) {
   };
   vv.addEventListener('resize', schedule);
   vv.addEventListener('scroll', schedule);
+  // 아이폰이 크기·위치 신호를 빠뜨려도 맞도록, 입력하는 동안에는 잠깐씩 다시 확인
+  let watch = 0;
+  document.addEventListener('focusin', () => {
+    clearInterval(watch);
+    if (editing()) watch = setInterval(() => (editing() ? apply() : clearInterval(watch)), 250);
+  });
   window.addEventListener('orientationchange', () => setTimeout(apply, 300));
   document.addEventListener('focusin', () => [50, 300].forEach((t) => setTimeout(apply, t)));
   // 칸에서 칸으로 옮길 때는 잠깐 포커스가 비므로, 조금 기다렸다가 확인 후 되돌림
